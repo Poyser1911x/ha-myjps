@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v1.9.9)
+ * MyJPS Dashboard Card for Home Assistant (v2.0.0)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -754,7 +754,7 @@ class MyJPSCard extends HTMLElement {
       .reverse()
       .map(
         (c) =>
-          `<span class="spark-dot ${(c.status || "").toLowerCase() === "available" ? "ok" : "warn"}" title="${this._fmtDateTime(c.request_date)} — ${c.status || "—"}${c.duration ? ` (Took ${c.duration})` : ""}"></span>`
+          `<span class="spark-dot ${(c.status || "").toLowerCase() === "available" ? "ok" : "warn"}" data-tip="${this._esc(`${this._fmtDateTime(c.request_date)} — ${c.status || "—"}${c.duration ? ` (${c.duration})` : ""}`)}"></span>`
       )
       .join("");
 
@@ -800,15 +800,54 @@ class MyJPSCard extends HTMLElement {
         }
         ha-card {
           display: block;
-          padding: 24px 26px;
+          padding: 26px 28px;
           color: var(--primary-text-color);
-          background: var(--ha-card-background, var(--card-background-color, #161d26));
+          background:
+            linear-gradient(180deg, rgba(255,255,255,0.035) 0%, rgba(255,255,255,0) 42%),
+            var(--ha-card-background, var(--card-background-color, #161d26));
           border: 1px solid var(--divider-color, rgba(148,163,184,0.16));
-          border-radius: var(--ha-card-border-radius, 18px);
-          overflow: hidden;
+          border-radius: var(--ha-card-border-radius, 20px);
+          box-shadow:
+            0 1px 2px rgba(0,0,0,0.08),
+            0 14px 36px -8px rgba(0,0,0,0.26);
+          overflow: visible;
+          position: relative;
           font-family: var(--paper-font-body1_-_font-family, system-ui, sans-serif);
           animation: cardFadeUp 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+          transition: box-shadow 0.22s ease, border-color 0.22s ease;
         }
+        ha-card:hover {
+          box-shadow:
+            0 2px 6px rgba(0,0,0,0.1),
+            0 18px 44px -8px rgba(0,0,0,0.32);
+        }
+        [data-tip] { position: relative; }
+        [data-tip]::after {
+          content: attr(data-tip);
+          position: absolute;
+          bottom: calc(100% + 9px);
+          left: 50%;
+          transform: translate(-50%, 4px) scale(0.96);
+          padding: 6px 11px;
+          border-radius: 9px;
+          background: rgba(15, 23, 34, 0.94);
+          backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+          color: #f1f5f9;
+          border: 1px solid rgba(148, 163, 184, 0.25);
+          box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38);
+          font-size: 0.72rem; font-weight: 600; line-height: 1.3;
+          white-space: nowrap;
+          pointer-events: none;
+          opacity: 0;
+          z-index: 40;
+          transition: opacity 0.16s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        [data-tip]:hover::after {
+          opacity: 1;
+          transform: translate(-50%, 0) scale(1);
+        }
+        [data-tip].tip-right::after { left: auto; right: 0; transform: translate(0, 4px) scale(0.96); }
+        [data-tip].tip-right:hover::after { transform: translate(0, 0) scale(1); }
         .header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 18px; }
         .card-title { font-size: 1.28rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.015em; }
         .card-sub { font-size: 0.84rem; color: var(--secondary-text-color); margin-top: 3px; }
@@ -825,9 +864,16 @@ class MyJPSCard extends HTMLElement {
         .badge.err { background: rgba(239,68,68,0.18); color: #f87171; border-color: rgba(239,68,68,0.4); }
 
         .money-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 18px; }
-        .box { background: rgba(148,163,184,0.08); border: 1px solid var(--divider-color, rgba(148,163,184,0.16)); border-radius: 14px; padding: 14px 16px; }
-        .lbl { display: inline-flex; align-items: center; gap: 5px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--secondary-text-color); }
-        .val { font-size: 1.42rem; font-weight: 700; margin-top: 5px; font-variant-numeric: tabular-nums; }
+        .box {
+          background:
+            linear-gradient(145deg, rgba(148,163,184,0.11) 0%, rgba(148,163,184,0.05) 100%);
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.16));
+          border-radius: 15px;
+          padding: 15px 18px;
+          box-shadow: inset 0 1px 0 rgba(255,255,255,0.05);
+        }
+        .lbl { display: inline-flex; align-items: center; gap: 5px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; color: var(--secondary-text-color); }
+        .val { font-size: 1.48rem; font-weight: 800; margin-top: 6px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
         .hint { font-size: 0.78rem; color: var(--secondary-text-color); margin-top: 3px; }
 
         .budget-sec { padding: 16px 0; border-top: 1px solid var(--divider-color, rgba(148,163,184,0.16)); border-bottom: 1px solid var(--divider-color, rgba(148,163,184,0.16)); margin-bottom: 18px; }
@@ -994,26 +1040,36 @@ class MyJPSCard extends HTMLElement {
         .muted { font-size: 0.82rem; color: var(--secondary-text-color); }
 
         .health-strip {
-          margin-top: 18px; background: rgba(148,163,184,0.06);
-          border: 1px solid var(--divider-color, rgba(148,163,184,0.16));
-          border-radius: 14px; padding: 13px 16px; cursor: pointer;
-          transition: border-color 0.16s ease, background 0.16s ease;
+          margin-top: 18px;
+          background: linear-gradient(145deg, rgba(148,163,184,0.09) 0%, rgba(148,163,184,0.04) 100%);
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.18));
+          border-radius: 15px; padding: 13px 16px; cursor: pointer;
+          transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease;
         }
-        .health-strip:hover { border-color: rgba(148,163,184,0.34); background: rgba(148,163,184,0.09); }
+        .health-strip:hover { border-color: var(--mj-accent-2, rgba(78,156,255,0.42)); background: rgba(148,163,184,0.11); }
         .health-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-        .health-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
-        .status-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
-        .status-dot.ok { background: #3cd2a5; animation: statusPulse 2.4s ease-out infinite; }
+        .health-left { display: flex; align-items: center; gap: 11px; min-width: 0; }
+        .status-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+        .status-dot.ok { background: var(--mj-ok, #3cd2a5); animation: statusPulse 2.4s ease-out infinite; }
         .status-dot.warn { background: #ffb020; animation: statusPulseWarn 2.4s ease-out infinite; }
-        .health-title { font-size: 0.86rem; font-weight: 600; }
+        .health-title { font-size: 0.88rem; font-weight: 700; }
         .health-sub { font-size: 0.76rem; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
-        .spark-dots { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
-        .spark-dot { width: 8px; height: 8px; border-radius: 2px; transition: transform 0.14s ease; }
-        .spark-dot:hover { transform: scale(1.25); }
-        .spark-dot.ok { background: #3cd2a5; }
-        .spark-dot.warn { background: #ffb020; }
-        .chev { color: var(--secondary-text-color); font-size: 0.85rem; margin-left: 4px; transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
-        .chev.open { transform: rotate(180deg); }
+        .spark-dots { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+        .spark-dot { width: 9px; height: 9px; border-radius: 3px; transition: transform 0.14s ease, box-shadow 0.14s ease; }
+        .spark-dot:hover { transform: scale(1.28); }
+        .spark-dot.ok { background: var(--mj-ok, #3cd2a5); box-shadow: 0 0 0 2px var(--mj-ok-bg, rgba(60,210,165,0.18)); }
+        .spark-dot.warn { background: #ffb020; box-shadow: 0 0 0 2px rgba(255,176,32,0.18); }
+        .chev-btn {
+          width: 28px; height: 28px; border-radius: 50%;
+          display: inline-flex; align-items: center; justify-content: center;
+          background: rgba(148,163,184,0.14);
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.22));
+          color: var(--primary-text-color);
+          margin-left: 6px; flex-shrink: 0;
+          transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background 0.14s ease;
+        }
+        .health-strip:hover .chev-btn { background: rgba(148,163,184,0.24); }
+        .chev-btn.open { transform: rotate(180deg); }
 
         .timeline {
           margin-top: 12px; padding-top: 12px;
@@ -1192,7 +1248,7 @@ class MyJPSCard extends HTMLElement {
           </div>
           <div class="bar-bg">
             <div class="bar-fill ${pct >= 100 ? "over" : ""}" style="width:${pct.toFixed(1)}%"></div>
-            ${projPct > 0 ? `<div class="marker clickable-val" data-entity="${projBill?.entity_id || ""}" style="left:${projPct.toFixed(1)}%" title="Projected: ${this._fmtMoney(projAmt)} (click for history)"></div>` : ""}
+            ${projPct > 0 ? `<div class="marker clickable-val" data-entity="${projBill?.entity_id || ""}" style="left:${projPct.toFixed(1)}%" data-tip="Projected: ${this._fmtMoney(projAmt)}"></div>` : ""}
           </div>
           <div class="stats">
             <span class="clickable-val" data-entity="${projBill?.entity_id || ""}" title="View projected bill history" style="display:inline-flex;align-items:center;gap:5px;">${this._icon("trendingUp", 13)}Projected: <strong>${this._fmtMoney(projAmt)}</strong></span>
@@ -1229,7 +1285,7 @@ class MyJPSCard extends HTMLElement {
 
         <div class="chart-box">${this._buildChartSvg(series)}</div>
 
-        <div class="health-strip" id="healthStrip" title="Click to ${this._checksOpen ? "hide" : "view"} check history">
+        <div class="health-strip" id="healthStrip">
           <div class="health-top">
             <div class="health-left">
               <span class="status-dot ${checkOk ? "ok" : "warn"}"></span>
@@ -1240,7 +1296,7 @@ class MyJPSCard extends HTMLElement {
             </div>
             <div style="display:flex;align-items:center;gap:6px">
               <div class="spark-dots">${dots}</div>
-              <span class="chev ${this._checksOpen ? "open" : ""}">▾</span>
+              <span class="chev-btn tip-right ${this._checksOpen ? "open" : ""}" data-tip="${this._checksOpen ? "Hide check history" : "View check history"}">${this._icon("chevDown", 17)}</span>
             </div>
           </div>
           ${this._checksOpen && checks.length
