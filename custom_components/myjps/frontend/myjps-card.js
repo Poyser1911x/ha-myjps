@@ -944,7 +944,7 @@ class MyJPSCard extends HTMLElement {
       .reverse()
       .map(
         (c) =>
-          `<span class="spark-dot ${(c.status || "").toLowerCase() === "available" ? "ok" : "warn"}" data-tip="${this._esc(`${this._fmtDateTime(c.request_date)} — ${c.status || "—"}${c.duration ? ` (${c.duration})` : ""}`)}"></span>`
+          `<span class="spark-dot tip-right ${(c.status || "").toLowerCase() === "available" ? "ok" : "warn"}" data-tip="${this._esc(`${this._fmtDateTime(c.request_date)} — ${c.status || "—"}${c.duration ? ` (${c.duration})` : ""}`)}"></span>`
       )
       .join("");
 
