@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v2.2.2)
+ * MyJPS Dashboard Card for Home Assistant (v2.3.0)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -646,7 +646,7 @@ class MyJPSCard extends HTMLElement {
     return this._normalizeSeries(hist, "Hourly", this._date);
   }
 
-  _buildChartSvg(series) {
+  _buildChartSvg(series, estRate = 0) {
     const w = 420;
     const h = 132;
     const padTop = 10;
@@ -705,9 +705,13 @@ class MyJPSCard extends HTMLElement {
         const hitX = Math.max(0, x - gap / 2);
         const fill = effectiveVal > 0 ? `url(#${gid})` : "rgba(148,163,184,0.22)";
         const valText = s.val > 0 && s.val < 0.005 ? `${s.val.toFixed(4)} kWh` : `${s.val.toFixed(2)} kWh`;
+        const costText =
+          estRate > 0 && s.val > 0
+            ? `~JMD ${(s.val * estRate).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+            : "";
         const delay = Math.min(idx * 22, 480);
         const animCls = effectiveVal > 0 && shouldAnimateBars ? "bar-anim" : "";
-        return `<g class="bar-group" data-label="${s.label.replace(/"/g, "&quot;")}" data-val="${valText}" data-x="${(((x + bw / 2) / w) * 100).toFixed(2)}">
+        return `<g class="bar-group" data-label="${s.label.replace(/"/g, "&quot;")}" data-val="${valText}" data-cost="${costText}" data-x="${(((x + bw / 2) / w) * 100).toFixed(2)}">
           <rect class="bar-hit" x="${hitX.toFixed(1)}" y="0" width="${hitW.toFixed(1)}" height="${h}" fill="transparent" />
           <rect class="bar-rect ${animCls}" style="animation-delay:${delay}ms" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${fill}" />
         </g>`;
@@ -727,6 +731,7 @@ class MyJPSCard extends HTMLElement {
         <div class="chart-tooltip" id="chartTooltip" hidden>
           <div class="tt-label"><span class="tt-dot"></span><span id="ttLabelText"></span></div>
           <div class="tt-val" id="ttValText"></div>
+          <div class="tt-cost" id="ttCostText" hidden></div>
         </div>
         <svg class="chart-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
           <defs>
@@ -761,6 +766,7 @@ class MyJPSCard extends HTMLElement {
     const dueDate = this._entity("bill_due_date");
     const curUsage = this._entity("current_period_usage");
     const curCharges = this._entity("current_period_charges");
+    const curBill = this._entity("current_bill");
     const projBill = this._entity("projected_bill");
     const budget = this._entity("monthly_budget");
     const hourly = this._entity("latest_hourly_usage");
@@ -782,6 +788,22 @@ class MyJPSCard extends HTMLElement {
       "";
 
     const curAmt = Number(curCharges?.state || 0);
+    const curKwh = Number(curUsage?.state || 0);
+    const lastBillAmt = Number(curBill?.state || 0);
+    const lastBillKwh = Number(lastBilled?.state || 0);
+    const cycleRate = curKwh >= 0.1 && curAmt > 0 ? curAmt / curKwh : 0;
+    const lastBillRate = lastBillKwh >= 0.1 && lastBillAmt > 0 ? lastBillAmt / lastBillKwh : 0;
+    const estRate = cycleRate > 0 ? cycleRate : lastBillRate;
+    let rateTip = "";
+    if (cycleRate > 0 && lastBillRate > 0) {
+      const lo = Math.min(cycleRate, lastBillRate).toFixed(2);
+      const hi = Math.max(cycleRate, lastBillRate).toFixed(2);
+      rateTip = `This cycle: JMD ${cycleRate.toFixed(2)} · Last bill: JMD ${lastBillRate.toFixed(2)} (Range ${lo}–${hi})`;
+    } else if (cycleRate > 0) {
+      rateTip = `This cycle: JMD ${curAmt.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ÷ ${curKwh.toFixed(2)} kWh`;
+    } else if (lastBillRate > 0) {
+      rateTip = `Last bill: JMD ${lastBillAmt.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ÷ ${lastBillKwh.toFixed(2)} kWh`;
+    }
     const rawBudget = Number(budget?.state || 0);
     const hasBudget = rawBudget > 0;
     const effBudget = hasBudget ? rawBudget : this._config.default_budget;
@@ -1139,7 +1161,20 @@ class MyJPSCard extends HTMLElement {
         .date-trigger svg { width: 14px; height: 14px; stroke: var(--secondary-text-color); }
         .hidden-picker { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: none; }
 
-        .chart-kpis { display: flex; gap: 16px; flex-wrap: wrap; font-size: 0.8rem; color: var(--secondary-text-color); margin-bottom: 10px; align-items: center; }
+        .chart-kpis { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 0.8rem; color: var(--secondary-text-color); margin-bottom: 10px; align-items: center; }
+        .kpi-left { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+        .rate-pill {
+          display: inline-flex; align-items: center; gap: 4px;
+          padding: 3px 9px; border-radius: 999px;
+          background: var(--mj-ok-bg, rgba(60,210,165,0.12));
+          border: 1px solid var(--mj-ok-bd, rgba(60,210,165,0.28));
+          color: var(--primary-text-color);
+          font-size: 0.72rem; font-weight: 700;
+          font-variant-numeric: tabular-nums;
+          cursor: help;
+        }
+        .tt-cost { font-size: 0.74rem; color: var(--mj-accent-1, #3cd2a5); font-weight: 600; margin-top: 1px; font-variant-numeric: tabular-nums; }
+        .tt-cost[hidden] { display: none; }
         .chart-kpis strong { color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
         .chart-box { position: relative; background: rgba(148,163,184,0.06); border: 1px solid var(--divider-color, rgba(148,163,184,0.16)); border-radius: 14px; padding: 16px 14px 10px; }
         .chart-svg { width: 100%; height: 210px; display: block; overflow: visible; }
@@ -1431,12 +1466,12 @@ class MyJPSCard extends HTMLElement {
 
         <div class="chart-kpis">
           ${this._loading
-        ? `<span class="skel-line" style="width:96px"></span><span class="skel-line" style="width:168px"></span>`
-        : `<span>Total: <strong>${total.toFixed(2)} kWh</strong></span><span>Peak: <strong>${peak.val.toFixed(2)} kWh</strong> (${peak.label})</span>`
+        ? `<div class="kpi-left"><span class="skel-line" style="width:96px"></span><span class="skel-line" style="width:168px"></span></div>`
+        : `<div class="kpi-left"><span>Total: <strong>${total.toFixed(2)} kWh</strong></span><span>Peak: <strong>${peak.val.toFixed(2)} kWh</strong> (${peak.label})</span></div>${estRate > 0 ? `<span class="rate-pill tip-right" data-tip="${this._esc(rateTip)}">~JMD ${estRate.toFixed(2)}/kWh</span>` : ""}`
       }
         </div>
 
-        <div class="chart-box">${this._buildChartSvg(series)}</div>
+        <div class="chart-box">${this._buildChartSvg(series, estRate)}</div>
 
         <div class="health-strip" id="healthStrip">
           <div class="health-top">
@@ -1578,11 +1613,20 @@ class MyJPSCard extends HTMLElement {
     const tt = this.shadowRoot.getElementById("chartTooltip");
     const ttLabel = this.shadowRoot.getElementById("ttLabelText");
     const ttVal = this.shadowRoot.getElementById("ttValText");
+    const ttCost = this.shadowRoot.getElementById("ttCostText");
     if (tt && ttLabel && ttVal) {
       this.shadowRoot.querySelectorAll(".bar-group").forEach((g) => {
         g.addEventListener("mouseenter", () => {
           ttLabel.textContent = g.dataset.label || "";
           ttVal.textContent = g.dataset.val || "";
+          if (ttCost) {
+            if (g.dataset.cost) {
+              ttCost.textContent = g.dataset.cost;
+              ttCost.hidden = false;
+            } else {
+              ttCost.hidden = true;
+            }
+          }
           const xPct = Math.min(82, Math.max(18, Number(g.dataset.x || 50)));
           tt.style.left = `${xPct}%`;
           tt.hidden = false;
