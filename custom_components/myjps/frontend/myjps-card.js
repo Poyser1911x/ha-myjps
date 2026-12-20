@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v2.3.1)
+ * MyJPS Dashboard Card for Home Assistant (v2.3.2)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -213,6 +213,31 @@ class MyJPSCard extends HTMLElement {
 
   _buildCalendarPopoverHtml() {
     if (!this._calOpen) return "";
+    const todayIso = this._todayIso();
+    const curYr = Number(todayIso.slice(0, 4));
+    if (this._interval === "Monthly") {
+      const selYr = Number(this._date.slice(0, 4));
+      const years = [];
+      for (let y = 2019; y <= curYr; y++) years.push(y);
+      return `
+        <div class="cal-popover" id="calPopover">
+          <div class="cal-head">
+            <span class="cal-title">Select Year</span>
+          </div>
+          <div class="cal-year-grid">
+            ${years
+              .map(
+                (y) =>
+                  `<button class="cal-day ${y === selYr ? "selected" : ""} ${y === curYr ? "today" : ""}" data-cal-date="${y}-01-01">${y}</button>`
+              )
+              .join("")}
+          </div>
+          <div class="cal-foot">
+            <button class="cal-quick primary" data-cal-date="${curYr}-01-01">This Year (${curYr})</button>
+          </div>
+        </div>
+      `;
+    }
     const monthNames = [
       "January", "February", "March", "April", "May", "June",
       "July", "August", "September", "October", "November", "December",
@@ -221,7 +246,6 @@ class MyJPSCard extends HTMLElement {
     const mo = this._calMonth;
     const firstDay = new Date(yr, mo, 1).getDay();
     const daysInMonth = new Date(yr, mo + 1, 0).getDate();
-    const todayIso = this._todayIso();
     const cells = [];
     for (let i = 0; i < firstDay; i++) {
       cells.push(`<span class="cal-empty"></span>`);
@@ -802,7 +826,21 @@ class MyJPSCard extends HTMLElement {
     }
     const rawBudget = Number(budget?.state || 0);
     const hasBudget = rawBudget > 0;
-    const effBudget = hasBudget ? rawBudget : this._config.default_budget;
+    const autoBudget =
+      lastBillAmt > 0
+        ? Math.ceil(lastBillAmt / 5000) * 5000
+        : this._config.default_budget;
+    const effBudget = hasBudget ? rawBudget : autoBudget;
+    const budgetLabelSuffix = hasBudget
+      ? ""
+      : lastBillAmt > 0
+      ? " (auto)"
+      : " (default)";
+    const budgetTip = hasBudget
+      ? "Click for monthly budget history"
+      : lastBillAmt > 0
+      ? "Auto-sized from your last bill (set a budget in MyJPS to customize)"
+      : "Default budget (set a budget in MyJPS to customize)";
     const projAmt = Number(projBill?.state || 0);
     const pct = effBudget > 0 ? Math.min(100, (curAmt / effBudget) * 100) : 0;
     const projPct = effBudget > 0 ? Math.min(100, (projAmt / effBudget) * 100) : 0;
@@ -935,6 +973,7 @@ class MyJPSCard extends HTMLElement {
           color: var(--secondary-text-color); margin-bottom: 6px;
         }
         .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+        .cal-year-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
         .cal-day {
           height: 32px; border: none; border-radius: 9px;
           background: transparent; color: var(--primary-text-color);
@@ -1405,8 +1444,8 @@ class MyJPSCard extends HTMLElement {
             <div class="card-sub">${meterNum ? `Meter ${this._esc(meterNum)}` : ""}${svcState !== "—" ? ` • ${this._esc(svcState)}` : ""}</div>
           </div>
           <div class="badges">
-            ${outageOn ? `<span class="badge err" data-entity="${inOutage?.entity_id || ""}" title="View outage history">${this._icon("alertTriangle", 12)}In Outage</span>` : `<span class="badge ok" data-entity="${inOutage?.entity_id || ""}" title="View outage history">${this._icon("shieldCheck", 12)}Power OK</span>`}
-            <span class="badge ${meterOk ? "ok" : "warn"}" data-entity="${meter?.entity_id || ""}" title="View meter status history">${this._icon(meterOk ? "checkCircle" : "wifiOff", 12)}${this._esc(meterState)}</span>
+            ${outageOn ? `<span class="badge err tip-right" data-entity="${inOutage?.entity_id || ""}" data-tip="Active outage reported — click for history">${this._icon("alertTriangle", 12)}In Outage</span>` : `<span class="badge ok" data-entity="${inOutage?.entity_id || ""}" data-tip="No active outage — click for history">${this._icon("shieldCheck", 12)}Power OK</span>`}
+            <span class="badge tip-right ${meterOk ? "ok" : "warn"}" data-entity="${meter?.entity_id || ""}" data-tip="${meterOk ? "Meter responded — click for history" : "Ping timed out — doesn't mean power is off"}">${this._icon(meterOk ? "checkCircle" : "wifiOff", 12)}${this._esc(meterState)}</span>
           </div>
         </div>
 
@@ -1426,7 +1465,7 @@ class MyJPSCard extends HTMLElement {
         <div class="budget-sec">
           <div class="row">
             <span><strong>Cycle Budget</strong></span>
-            <span class="clickable-val" data-entity="${budget?.entity_id || ""}" title="View budget history">${this._fmtMoney(curAmt)} / ${this._fmtMoney(effBudget)}${hasBudget ? "" : " (default)"}</span>
+            <span class="clickable-val tip-right" data-entity="${budget?.entity_id || ""}" data-tip="${this._esc(budgetTip)}">${this._fmtMoney(curAmt)} / ${this._fmtMoney(effBudget)}${budgetLabelSuffix}</span>
           </div>
           <div class="bar-bg">
             <div class="bar-fill ${pct >= 100 ? "over" : ""}" style="width:${pct.toFixed(1)}%"></div>
