@@ -1,5 +1,5 @@
 /**
- * MyJPS Combined Property Energy Card (v2.4.3)
+ * MyJPS Combined Property Energy Card (v2.4.4)
  *
  * Stacks all discovered JPS accounts + an optional whole-property Solar
  * energy sensor (from Home Assistant Long-Term Statistics — zero extra
@@ -414,7 +414,20 @@ class MyJPSCombinedCard extends HTMLElement {
         }
       }
     } else if (this._interval === "Monthly") {
-      for (const [ym, val] of Object.entries(backfill.monthly || {})) {
+      const bfMonthly = { ...(backfill.monthly || {}) };
+      const dailySumByMonth = {};
+      for (const [iso, val] of Object.entries(backfill.daily || {})) {
+        const n = Number(val);
+        if (!Number.isFinite(n) || n <= 0) continue;
+        const ym = iso.slice(0, 7);
+        dailySumByMonth[ym] = (dailySumByMonth[ym] || 0) + n;
+      }
+      for (const [ym, val] of Object.entries(dailySumByMonth)) {
+        if (!(Number(bfMonthly[ym]) > 0)) {
+          bfMonthly[ym] = val;
+        }
+      }
+      for (const [ym, val] of Object.entries(bfMonthly)) {
         const n = Number(val);
         if (Number.isFinite(n) && n > 0 && (!(map[ym] > 0) || n > map[ym])) {
           map[ym] = n;

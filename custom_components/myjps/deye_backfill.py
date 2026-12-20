@@ -199,4 +199,15 @@ async def async_fetch_deye_history(
                     except (TypeError, ValueError):
                         continue
 
+    # Fallback: derive monthly totals by summing fetched daily totals if Deye
+    # returned no monthly items for granularity=3 (e.g. strict startAt format).
+    if daily_out:
+        by_month: dict[str, float] = {}
+        for day_key, val in daily_out.items():
+            ym = day_key[:7]
+            by_month[ym] = round(by_month.get(ym, 0.0) + val, 3)
+        for ym, val in by_month.items():
+            if ym not in monthly_out:
+                monthly_out[ym] = val
+
     return {"daily": daily_out, "monthly": monthly_out}
