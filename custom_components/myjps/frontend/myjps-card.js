@@ -527,9 +527,8 @@ class MyJPSCard extends HTMLElement {
 
   _shiftDate(iso, interval, delta) {
     const d = new Date(`${iso}T12:00:00`);
-    if (interval === "Hourly") d.setDate(d.getDate() + delta);
-    else if (interval === "Daily") d.setDate(d.getDate() + delta * 11);
-    else if (interval === "Weekly") d.setDate(d.getDate() + delta * 56);
+    if (interval === "Hourly" || interval === "Daily") d.setDate(d.getDate() + delta);
+    else if (interval === "Weekly") d.setDate(d.getDate() + delta * 7);
     else d.setFullYear(d.getFullYear() + delta);
     return d.toISOString().slice(0, 10);
   }
@@ -553,8 +552,14 @@ class MyJPSCard extends HTMLElement {
   }
 
   _dateLabel() {
-    if (this._interval === "Monthly") return this._date.slice(0, 4);
-    if (this._interval === "Daily") return `Thru ${this._fmtDateShort(this._date)}`;
+    if (this._interval === "Monthly") return `Jan – Dec ${this._date.slice(0, 4)}`;
+    if (this._interval === "Daily" || this._interval === "Weekly") {
+      const [startIso, endIso] = this._dateRangeFor(this._interval, this._date);
+      if (startIso.slice(0, 4) !== endIso.slice(0, 4)) {
+        return `${this._fmtDateShort(startIso)}, ${startIso.slice(0, 4)} – ${this._fmtDateShort(endIso)}, ${endIso.slice(0, 4)}`;
+      }
+      return `${this._fmtDateShort(startIso)} – ${this._fmtDateShort(endIso)}`;
+    }
     return this._fmtDate(this._date);
   }
 
@@ -635,9 +640,16 @@ class MyJPSCard extends HTMLElement {
     if (interval === "Weekly") {
       return (items || []).map((i) => {
         const d = (i.readDate || "").slice(0, 10);
+        const dt = new Date(`${d}T12:00:00`);
+        const wkOfMonth = Number.isNaN(dt.getTime()) ? null : Math.ceil(dt.getDate() / 7);
+        const mon = Number.isNaN(dt.getTime())
+          ? ""
+          : dt.toLocaleDateString("en-US", { month: "short" });
         return {
-          label: `Wk ${this._fmtDateShort(d)}`,
-          short: this._fmtDateShort(d),
+          label: wkOfMonth
+            ? `Week ${wkOfMonth} · ${this._fmtDateShort(d)}`
+            : `Wk ${this._fmtDateShort(d)}`,
+          short: wkOfMonth ? `${mon} Wk ${wkOfMonth}` : this._fmtDateShort(d),
           val: Number(i.usageValue || 0),
         };
       });
@@ -668,6 +680,9 @@ class MyJPSCard extends HTMLElement {
     if (this._interval === "Daily") {
       const hist = dailyEntity?.attributes?.daily_history || [];
       return this._normalizeSeries(hist, "Daily", this._date);
+    }
+    if (this._interval === "Weekly") {
+      return [];
     }
     const hist = hourlyEntity?.attributes?.hourly_history || [];
     return this._normalizeSeries(hist, "Hourly", this._date);
@@ -1526,12 +1541,12 @@ class MyJPSCard extends HTMLElement {
             </select>
             <div class="date-pill-wrap">
               <div class="date-pill">
-                <button class="nav-btn" id="btnPrev" title="Previous">${this._icon("chevLeft", 15)}</button>
+                <button class="nav-btn" id="btnPrev" title="Previous ${this._interval === "Monthly" ? "year" : this._interval === "Weekly" ? "week" : "day"}">${this._icon("chevLeft", 15)}</button>
                 <button class="date-trigger" id="dateTrigger" type="button" style="background:transparent;border:none;font-family:inherit;">
                   <span>${this._dateLabel()}</span>
                   ${this._icon("calendar", 13)}
                 </button>
-                <button class="nav-btn" id="btnNext" title="Next">${this._icon("chevRight", 15)}</button>
+                <button class="nav-btn" id="btnNext" title="Next ${this._interval === "Monthly" ? "year" : this._interval === "Weekly" ? "week" : "day"}">${this._icon("chevRight", 15)}</button>
               </div>
               ${this._buildCalendarPopoverHtml()}
             </div>
