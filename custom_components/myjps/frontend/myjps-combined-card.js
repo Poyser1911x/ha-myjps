@@ -1,5 +1,5 @@
 /**
- * MyJPS Combined Property Energy Card (v2.4.0)
+ * MyJPS Combined Property Energy Card (v2.4.1)
  *
  * Stacks all discovered JPS accounts + an optional whole-property Solar
  * energy sensor (from Home Assistant Long-Term Statistics — zero extra
@@ -255,7 +255,7 @@ class MyJPSCombinedCard extends HTMLElement {
     let rateCount = 0;
 
     for (const a of this._accounts) {
-      const p = a.prefix;
+      const p = String(a.prefix || "").replace(/^sensor\./, "");
       const balEnt = states[`sensor.${p}_balance_outstanding`];
       const dueEnt = states[`sensor.${p}_bill_due_date`];
       const curJmdEnt = states[`sensor.${p}_current_period_charges`];
@@ -587,25 +587,36 @@ class MyJPSCombinedCard extends HTMLElement {
         .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
         .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
         .iv-sel {
+          appearance: none; -webkit-appearance: none;
           border: 1px solid var(--divider-color, rgba(148,163,184,0.28));
-          background: rgba(148,163,184,0.08);
-          border-radius: 999px; padding: 6px 14px;
-          font-size: 0.8rem; font-weight: 700; color: var(--primary-text-color);
+          background-color: rgba(148,163,184,0.1);
+          background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+          background-repeat: no-repeat;
+          background-position: right 11px center;
+          border-radius: 999px;
+          padding: 7px 32px 7px 14px;
+          font-size: 0.8rem; font-weight: 600; color: var(--primary-text-color);
           font-family: inherit; cursor: pointer;
+          transition: border-color 0.16s ease, background-color 0.16s ease;
         }
+        .iv-sel:hover { border-color: var(--mj-accent-2, rgba(78,156,255,0.45)); background-color: rgba(148,163,184,0.16); }
         .date-pill {
-          display: inline-flex; align-items: center; gap: 8px;
+          display: inline-flex; align-items: center; gap: 4px;
           border: 1px solid var(--divider-color, rgba(148,163,184,0.28));
-          background: rgba(148,163,184,0.08);
-          border-radius: 999px; padding: 4px 8px;
-          font-size: 0.8rem; font-weight: 700;
+          background: rgba(148,163,184,0.1);
+          border-radius: 999px; padding: 3px 6px;
+          font-size: 0.8rem; font-weight: 600;
+          font-variant-numeric: tabular-nums;
         }
+        .date-lbl { padding: 0 8px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
         .nav-btn {
-          width: 24px; height: 24px; border-radius: 50%; border: none;
+          width: 26px; height: 26px; border-radius: 50%; border: none;
           background: transparent; color: var(--primary-text-color);
-          cursor: pointer; font-size: 1rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center;
+          cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+          transition: background 0.14s ease, transform 0.1s ease;
         }
-        .nav-btn:hover { background: rgba(148,163,184,0.18); }
+        .nav-btn:hover { background: rgba(148,163,184,0.22); }
+        .nav-btn:active { transform: scale(0.92); }
 
         .chart-box { position: relative; background: rgba(148,163,184,0.06); border: 1px solid var(--divider-color, rgba(148,163,184,0.16)); border-radius: 14px; padding: 18px 16px 12px; }
         svg { width: 100%; height: 215px; display: block; overflow: visible; }
@@ -685,9 +696,9 @@ class MyJPSCombinedCard extends HTMLElement {
                 .join("")}
             </select>
             <div class="date-pill">
-              <button class="nav-btn" id="btnPrev" title="Previous ${stepUnit}">‹</button>
-              <span>${this._dateLabel()}</span>
-              <button class="nav-btn" id="btnNext" title="Next ${stepUnit}">›</button>
+              <button class="nav-btn" id="btnPrev" title="Previous ${stepUnit}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+              <span class="date-lbl">${this._dateLabel()}<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.7"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span>
+              <button class="nav-btn" id="btnNext" title="Next ${stepUnit}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
             </div>
           </div>
         </div>
