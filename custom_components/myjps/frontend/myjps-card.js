@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v2.3.5)
+ * MyJPS Dashboard Card for Home Assistant (v2.3.6)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -819,8 +819,14 @@ class MyJPSCard extends HTMLElement {
 
     const curAmt = Number(curCharges?.state || 0);
     const curKwh = Number(curUsage?.state || 0);
-    const lastBillAmt = Number(curBill?.state || 0);
-    const lastBillKwh = Number(lastBilled?.state || 0);
+    const lastBillAmt =
+      Number(curBill?.state || 0) ||
+      Number(balance?.attributes?.current_charges || 0) ||
+      Number(balance?.attributes?.bill_balance || 0) ||
+      Number(balance?.state || 0);
+    const lastBillKwh =
+      Number(lastBilled?.state || 0) ||
+      Number(balance?.attributes?.billed_usage_kwh || 0);
     const lastBillRate = lastBillKwh >= 0.1 && lastBillAmt > 0 ? lastBillAmt / lastBillKwh : 0;
     const cycleRate = curKwh >= 0.1 && curAmt > 0 ? curAmt / curKwh : 0;
     const estRate = lastBillRate > 0 ? lastBillRate : cycleRate;
