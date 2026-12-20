@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+import json
 from pathlib import Path
 from typing import Any
 
@@ -33,9 +34,11 @@ from .const import (
 )
 from .coordinator import MyJPSCoordinator
 
-CARD_URL = "/myjps_static/myjps-card.js?v=2.3.8"
+_MANIFEST_PATH = Path(__file__).parent / "manifest.json"
+INTEGRATION_VERSION = json.loads(_MANIFEST_PATH.read_text(encoding="utf-8")).get("version", "0")
+CARD_URL = f"/myjps_static/myjps-card.js?v={INTEGRATION_VERSION}"
 CARD_PATH = Path(__file__).parent / "frontend" / "myjps-card.js"
-PANEL_URL = "/myjps_static/myjps-panel.js?v=2.3.8"
+PANEL_URL = f"/myjps_static/myjps-panel.js?v={INTEGRATION_VERSION}"
 PANEL_PATH = Path(__file__).parent / "frontend" / "myjps-panel.js"
 PDF_VIEWER_PATH = Path(__file__).parent / "frontend" / "pdf-viewer.html"
 ICON_PATH = Path(__file__).parent / "brand" / "icon.png"

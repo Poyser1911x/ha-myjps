@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v2.3.8)
+ * MyJPS Dashboard Card for Home Assistant (v2.3.13)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
