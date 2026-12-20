@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v2.3.0)
+ * MyJPS Dashboard Card for Home Assistant (v2.3.1)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -791,18 +791,14 @@ class MyJPSCard extends HTMLElement {
     const curKwh = Number(curUsage?.state || 0);
     const lastBillAmt = Number(curBill?.state || 0);
     const lastBillKwh = Number(lastBilled?.state || 0);
-    const cycleRate = curKwh >= 0.1 && curAmt > 0 ? curAmt / curKwh : 0;
     const lastBillRate = lastBillKwh >= 0.1 && lastBillAmt > 0 ? lastBillAmt / lastBillKwh : 0;
-    const estRate = cycleRate > 0 ? cycleRate : lastBillRate;
+    const cycleRate = curKwh >= 0.1 && curAmt > 0 ? curAmt / curKwh : 0;
+    const estRate = lastBillRate > 0 ? lastBillRate : cycleRate;
     let rateTip = "";
-    if (cycleRate > 0 && lastBillRate > 0) {
-      const lo = Math.min(cycleRate, lastBillRate).toFixed(2);
-      const hi = Math.max(cycleRate, lastBillRate).toFixed(2);
-      rateTip = `This cycle: JMD ${cycleRate.toFixed(2)} · Last bill: JMD ${lastBillRate.toFixed(2)} (Range ${lo}–${hi})`;
+    if (lastBillRate > 0) {
+      rateTip = `Based on last bill: JMD ${lastBillAmt.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ÷ ${lastBillKwh.toFixed(2)} kWh`;
     } else if (cycleRate > 0) {
-      rateTip = `This cycle: JMD ${curAmt.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ÷ ${curKwh.toFixed(2)} kWh`;
-    } else if (lastBillRate > 0) {
-      rateTip = `Last bill: JMD ${lastBillAmt.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ÷ ${lastBillKwh.toFixed(2)} kWh`;
+      rateTip = `Based on this cycle: JMD ${curAmt.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ÷ ${curKwh.toFixed(2)} kWh`;
     }
     const rawBudget = Number(budget?.state || 0);
     const hasBudget = rawBudget > 0;
