@@ -1,12 +1,12 @@
 /**
- * Built-in MyJPS Sidebar Panel for Home Assistant (v1.6.0)
+ * Built-in MyJPS Sidebar Panel for Home Assistant (v1.7.0)
  *
  * Automatically discovers every MyJPS account from `hass.states` and renders
  * a responsive dashboard grid of <myjps-card> components with live outage &
  * notification summary chips.
  */
 
-import "./myjps-card.js?v=1.6.1";
+import "./myjps-card.js?v=1.7.0";
 
 class MyJPSPanel extends HTMLElement {
   constructor() {
@@ -150,7 +150,19 @@ class MyJPSPanel extends HTMLElement {
           background: rgba(255,176,32,0.18); color: #ffb020; white-space: nowrap;
         }
         .alert-msg { font-size: 0.79rem; color: var(--secondary-text-color); margin-top: 4px; line-height: 1.4; }
-        .alert-date { font-size: 0.7rem; color: var(--secondary-text-color); opacity: 0.8; margin-top: 5px; font-variant-numeric: tabular-nums; }
+        .alert-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 7px; }
+        .alert-date { font-size: 0.7rem; color: var(--secondary-text-color); opacity: 0.8; font-variant-numeric: tabular-nums; }
+        .mark-read-btn {
+          background: rgba(255,176,32,0.14); color: #ffb020;
+          border: 1px solid rgba(255,176,32,0.38);
+          border-radius: 999px; padding: 3px 10px;
+          font-size: 0.7rem; font-weight: 600; cursor: pointer;
+          transition: background 0.14s ease, transform 0.1s ease;
+        }
+        .mark-read-btn:hover { background: rgba(255,176,32,0.24); }
+        .mark-read-btn:active { transform: scale(0.95); }
+        .mark-read-btn:disabled { opacity: 0.55; cursor: wait; }
+        .alert-item.unread { cursor: pointer; }
         .wrap {
           max-width: 1840px; margin: 0 auto; padding: 28px 36px;
         }
@@ -253,18 +265,62 @@ class MyJPSPanel extends HTMLElement {
     listEl.innerHTML = items
       .map((n) => {
         const isUnread = String(n.state || "").toLowerCase() === "unread";
+        const key = n.notificationKey || "";
         return `
-          <div class="alert-item ${isUnread ? "unread" : ""}">
+          <div class="alert-item ${isUnread ? "unread" : ""}" ${isUnread && key ? `data-notif-key="${this._esc(key)}" title="Click to mark as read"` : ""}>
             <div class="alert-top">
               <span class="alert-title">${this._esc(n.title || "Notification")}</span>
               ${isUnread ? `<span class="alert-badge">Unread</span>` : ""}
             </div>
             <div class="alert-msg">${this._esc(n.message || "")}</div>
-            <div class="alert-date">${this._fmtAlertDate(n.dateSent)}</div>
+            <div class="alert-foot">
+              <span class="alert-date">${this._fmtAlertDate(n.dateSent)}</span>
+              ${isUnread && key ? `<button class="mark-read-btn" data-mark-key="${this._esc(key)}">Mark as read</button>` : ""}
+            </div>
           </div>
         `;
       })
       .join("");
+
+    const markRead = async (key, btn) => {
+      if (!key || !this._hass) return;
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Marking…";
+      }
+      try {
+        await this._hass.callService("myjps", "mark_notification_read", {
+          notification_key: key,
+        });
+        const card = listEl.querySelector(`[data-notif-key="${key}"]`);
+        if (card) {
+          card.classList.remove("unread");
+          card.removeAttribute("data-notif-key");
+          card.removeAttribute("title");
+          card.querySelector(".alert-badge")?.remove();
+          card.querySelector(".mark-read-btn")?.remove();
+        }
+      } catch (_err) {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "Retry";
+        }
+      }
+    };
+
+    listEl.querySelectorAll(".mark-read-btn").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        markRead(btn.getAttribute("data-mark-key"), btn);
+      });
+    });
+    listEl.querySelectorAll(".alert-item.unread[data-notif-key]").forEach((row) => {
+      row.addEventListener("click", () => {
+        const key = row.getAttribute("data-notif-key");
+        const btn = row.querySelector(".mark-read-btn");
+        markRead(key, btn);
+      });
+    });
   }
 
   _updateSummary() {

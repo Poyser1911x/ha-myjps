@@ -32,11 +32,13 @@ from .const import (
 )
 from .coordinator import MyJPSCoordinator
 
-CARD_URL = "/myjps_static/myjps-card.js?v=1.6.1"
+CARD_URL = "/myjps_static/myjps-card.js?v=1.7.0"
 CARD_PATH = Path(__file__).parent / "frontend" / "myjps-card.js"
-PANEL_URL = "/myjps_static/myjps-panel.js?v=1.6.1"
+PANEL_URL = "/myjps_static/myjps-panel.js?v=1.7.0"
 PANEL_PATH = Path(__file__).parent / "frontend" / "myjps-panel.js"
 SERVICE_GET_USAGE_HISTORY = "get_usage_history"
+SERVICE_GET_METER_STATUS_DETAILS = "get_meter_status_details"
+SERVICE_MARK_NOTIFICATION_READ = "mark_notification_read"
 
 GET_USAGE_SCHEMA = vol.Schema(
     {
@@ -44,6 +46,20 @@ GET_USAGE_SCHEMA = vol.Schema(
         vol.Required("interval_type"): vol.In(["Hourly", "Daily", "Weekly", "Monthly"]),
         vol.Required("start_date"): str,
         vol.Required("end_date"): str,
+    }
+)
+
+GET_METER_DETAILS_SCHEMA = vol.Schema(
+    {
+        vol.Required("account_number"): str,
+        vol.Required("request_id"): str,
+        vol.Optional("request_date"): str,
+    }
+)
+
+MARK_READ_SCHEMA = vol.Schema(
+    {
+        vol.Required("notification_key"): str,
     }
 )
 
@@ -89,37 +105,83 @@ def _sync_sidebar_panel(hass: HomeAssistant, show_in_sidebar: bool) -> None:
 
 
 def _async_register_services(hass: HomeAssistant) -> None:
-    """Register response-returning services for the MyJPS card."""
-    if hass.services.has_service(DOMAIN, SERVICE_GET_USAGE_HISTORY):
-        return
+    """Register services for the MyJPS card and panel."""
+    if not hass.services.has_service(DOMAIN, SERVICE_GET_USAGE_HISTORY):
 
-    async def handle_get_usage_history(call: ServiceCall) -> ServiceResponse:
-        account_number: str = call.data["account_number"]
-        interval_type: str = call.data["interval_type"]
-        start_d = date.fromisoformat(call.data["start_date"][:10])
-        end_d = date.fromisoformat(call.data["end_date"][:10])
+        async def handle_get_usage_history(call: ServiceCall) -> ServiceResponse:
+            account_number: str = call.data["account_number"]
+            interval_type: str = call.data["interval_type"]
+            start_d = date.fromisoformat(call.data["start_date"][:10])
+            end_d = date.fromisoformat(call.data["end_date"][:10])
 
-        coordinators: dict[str, MyJPSCoordinator] = hass.data.get(DOMAIN, {})
-        target_coord: MyJPSCoordinator | None = None
-        for coord in coordinators.values():
-            if account_number in (coord.data or {}).get("accounts", {}):
-                target_coord = coord
-                break
-        if target_coord is None:
-            raise HomeAssistantError(f"Unknown JPS account: {account_number}")
+            coordinators: dict[str, MyJPSCoordinator] = hass.data.get(DOMAIN, {})
+            target_coord: MyJPSCoordinator | None = None
+            for coord in coordinators.values():
+                if account_number in (coord.data or {}).get("accounts", {}):
+                    target_coord = coord
+                    break
+            if target_coord is None:
+                raise HomeAssistantError(f"Unknown JPS account: {account_number}")
 
-        items: list[dict[str, Any]] = await target_coord.client.async_get_usage_history(
-            account_number, start_d, end_d, interval_type=interval_type
+            items: list[dict[str, Any]] = await target_coord.client.async_get_usage_history(
+                account_number, start_d, end_d, interval_type=interval_type
+            )
+            return {"account_number": account_number, "interval_type": interval_type, "usage": items}
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_GET_USAGE_HISTORY,
+            handle_get_usage_history,
+            schema=GET_USAGE_SCHEMA,
+            supports_response=SupportsResponse.ONLY,
         )
-        return {"account_number": account_number, "interval_type": interval_type, "usage": items}
 
-    hass.services.async_register(
-        DOMAIN,
-        SERVICE_GET_USAGE_HISTORY,
-        handle_get_usage_history,
-        schema=GET_USAGE_SCHEMA,
-        supports_response=SupportsResponse.ONLY,
-    )
+    if not hass.services.has_service(DOMAIN, SERVICE_GET_METER_STATUS_DETAILS):
+
+        async def handle_get_meter_status_details(call: ServiceCall) -> ServiceResponse:
+            account_number: str = call.data["account_number"]
+            request_id: str = call.data["request_id"]
+            request_date: str | None = call.data.get("request_date")
+
+            coordinators: dict[str, MyJPSCoordinator] = hass.data.get(DOMAIN, {})
+            target_coord: MyJPSCoordinator | None = None
+            for coord in coordinators.values():
+                if account_number in (coord.data or {}).get("accounts", {}):
+                    target_coord = coord
+                    break
+            if target_coord is None:
+                raise HomeAssistantError(f"Unknown JPS account: {account_number}")
+
+            details = await target_coord.client.async_get_meter_status_request_details(
+                request_id, request_date
+            )
+            return {"details": details}
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_GET_METER_STATUS_DETAILS,
+            handle_get_meter_status_details,
+            schema=GET_METER_DETAILS_SCHEMA,
+            supports_response=SupportsResponse.ONLY,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_MARK_NOTIFICATION_READ):
+
+        async def handle_mark_notification_read(call: ServiceCall) -> None:
+            notification_key: str = call.data["notification_key"]
+            coordinators: dict[str, MyJPSCoordinator] = hass.data.get(DOMAIN, {})
+            if not coordinators:
+                raise HomeAssistantError("MyJPS integration is not loaded.")
+            target_coord = next(iter(coordinators.values()))
+            await target_coord.client.async_mark_notification_read(notification_key)
+            await target_coord.async_request_refresh()
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_MARK_NOTIFICATION_READ,
+            handle_mark_notification_read,
+            schema=MARK_READ_SCHEMA,
+        )
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -161,7 +223,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if domain_data is not None:
             domain_data.pop(entry.entry_id, None)
             if not domain_data:
-                if hass.services.has_service(DOMAIN, SERVICE_GET_USAGE_HISTORY):
-                    hass.services.async_remove(DOMAIN, SERVICE_GET_USAGE_HISTORY)
+                for svc in (
+                    SERVICE_GET_USAGE_HISTORY,
+                    SERVICE_GET_METER_STATUS_DETAILS,
+                    SERVICE_MARK_NOTIFICATION_READ,
+                ):
+                    if hass.services.has_service(DOMAIN, svc):
+                        hass.services.async_remove(DOMAIN, svc)
                 _sync_sidebar_panel(hass, False)
     return unload_ok

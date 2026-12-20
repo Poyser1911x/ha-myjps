@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v1.6.0)
+ * MyJPS Dashboard Card for Home Assistant (v1.7.0)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -29,6 +29,7 @@ class MyJPSCard extends HTMLElement {
     this._checking = false;
     this._toast = null;
     this._toastTimer = null;
+    this._detailModal = null;
     this._error = "";
     this._lastFetchKey = "";
     if (!this.shadowRoot) {
@@ -76,6 +77,7 @@ class MyJPSCard extends HTMLElement {
       this._loading ? "1" : "0",
       this._checking ? "1" : "0",
       this._toast ? `${this._toast.type}|${this._toast.title}|${this._toast.msg}` : "",
+      this._detailModal ? `${this._detailModal.loading ? "L" : "D"}|${this._detailModal.requestId}|${this._detailModal.error || ""}` : "",
       this._error,
       this._lastFetchKey,
       this._liveSeries ? this._liveSeries.length : "null",
@@ -140,6 +142,129 @@ class MyJPSCard extends HTMLElement {
     }
     this._toast = null;
     this._render();
+  }
+
+  async _openCheckDetails(accountNumber, requestId, requestDate) {
+    if (!accountNumber || !requestId || !this._hass) return;
+    this._detailModal = { loading: true, requestId, requestDate, data: null, error: "" };
+    this._render();
+    try {
+      const resp = await this._hass.callWS({
+        type: "call_service",
+        domain: "myjps",
+        service: "get_meter_status_details",
+        service_data: {
+          account_number: accountNumber,
+          request_id: requestId,
+          ...(requestDate ? { request_date: requestDate } : {}),
+        },
+        return_response: true,
+      });
+      const details = resp?.response?.details || resp?.details || null;
+      this._detailModal = {
+        loading: false,
+        requestId,
+        requestDate,
+        data: details,
+        error: details ? "" : "No details returned for this check.",
+      };
+    } catch (err) {
+      this._detailModal = {
+        loading: false,
+        requestId,
+        requestDate,
+        data: null,
+        error: err?.message || "Could not load meter check details.",
+      };
+    }
+    this._render();
+  }
+
+  _closeCheckDetails() {
+    this._detailModal = null;
+    this._render();
+  }
+
+  _buildDetailModalHtml() {
+    if (!this._detailModal) return "";
+    const { loading, error, data } = this._detailModal;
+    let bodyHtml = "";
+    if (loading) {
+      bodyHtml = `
+        <div style="display:grid;gap:10px;">
+          <span class="skel-line" style="width:65%;height:16px"></span>
+          <span class="skel-line" style="width:45%;height:12px"></span>
+          <div class="chart-skeleton" style="height:140px;margin-top:8px">
+            <span class="skel-bar" style="height:30%"></span>
+            <span class="skel-bar" style="height:55%"></span>
+            <span class="skel-bar" style="height:40%"></span>
+            <span class="skel-bar" style="height:85%"></span>
+          </div>
+        </div>
+      `;
+    } else if (error) {
+      bodyHtml = `<div class="muted" style="padding:18px 0;text-align:center;">${this._esc(error)}</div>`;
+    } else if (data) {
+      const res = data.requestResult || {};
+      const status = res.serviceStatus || data.requestStatus || "—";
+      const ok = status.toLowerCase() === "available";
+      const usages = Array.isArray(res.usages) ? res.usages : [];
+      const sortedUsages = [...usages].sort((a, b) =>
+        String(a.timestamp || "").localeCompare(String(b.timestamp || ""))
+      );
+      const maxVal = Math.max(...sortedUsages.map((u) => Number(u.kwhValue || 0)), 0.05);
+      const chartHtml = sortedUsages.length
+        ? `<div class="modal-chart-wrap">
+            <div class="modal-chart-title">Recent Hourly Readings</div>
+            <div class="modal-bars">
+              ${sortedUsages
+                .map((u, idx) => {
+                  const val = Number(u.kwhValue || 0);
+                  const pct = val >= 0.005 ? Math.max(8, (val / maxVal) * 100) : 4;
+                  const lbl = this._fmtDateTime(u.timestamp);
+                  const shortHr = u.timestamp ? this._fmtHour(Number(String(u.timestamp).slice(11, 13))) : "";
+                  return `<div class="modal-bar-col" title="${this._esc(lbl)}: ${val.toFixed(2)} kWh">
+                    <div class="modal-bar-val">${val > 0 ? val.toFixed(2) : "0.00"}</div>
+                    <div class="modal-bar-track">
+                      <div class="modal-bar-fill ${val >= 0.005 ? "nz" : ""}" style="height:${pct.toFixed(1)}%;animation-delay:${idx * 55}ms"></div>
+                    </div>
+                    <div class="modal-bar-lbl">${this._esc(shortHr)}</div>
+                  </div>`;
+                })
+                .join("")}
+            </div>
+          </div>`
+        : `<div class="muted" style="margin-top:12px;">No hourly usage readings included in this check.</div>`;
+
+      bodyHtml = `
+        <div class="detail-top">
+          <div>
+            <div class="detail-desc">${this._esc(res.description || "Meter status check result")}</div>
+            <div class="detail-sub">${this._esc(data.serviceAddress || "")}</div>
+          </div>
+          <span class="badge ${ok ? "ok" : "warn"}">${this._esc(status)}</span>
+        </div>
+        <div class="detail-grid">
+          <div class="detail-item"><span class="lbl">Meter Number</span><strong>${this._esc(data.meterNumber || "—")}</strong></div>
+          <div class="detail-item"><span class="lbl">Account</span><strong>${this._esc(data.accountNumber || "—")}</strong></div>
+          <div class="detail-item"><span class="lbl">Requested</span><strong>${this._fmtDateTime(data.requestDate)}</strong></div>
+          <div class="detail-item"><span class="lbl">Completed</span><strong>${res.completionDate ? this._fmtDateTime(res.completionDate) : "In progress…"}</strong></div>
+          ${res.voltage != null ? `<div class="detail-item"><span class="lbl">Voltage</span><strong>${this._esc(res.voltage)}</strong></div>` : ""}
+        </div>
+        ${chartHtml}
+      `;
+    }
+    return `
+      <div class="detail-backdrop" id="detailBackdrop">
+        <div class="detail-modal" role="dialog" aria-label="Meter Check Details">
+          <div class="detail-head">
+            <h3>Meter Check Details</h3>
+            <button class="detail-close" id="detailClose">Close</button>
+          </div>
+          <div class="detail-body">${bodyHtml}</div>
+        </div>
+      </div>
+    `;
   }
 
   _openMoreInfo(entityId) {
@@ -697,7 +822,67 @@ class MyJPSCard extends HTMLElement {
           max-height: 210px; overflow-y: auto;
           animation: slideDown 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
         }
-        .tl-item { display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; align-items: start; padding: 7px 0; position: relative; }
+        .tl-item { display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; align-items: start; padding: 7px 6px; margin: 0 -6px; border-radius: 8px; position: relative; transition: background 0.14s ease; }
+        .tl-item.clickable { cursor: pointer; }
+        .tl-item.clickable:hover { background: rgba(148,163,184,0.1); }
+        .detail-backdrop {
+          position: fixed; inset: 0; z-index: 120;
+          background: rgba(0,0,0,0.58);
+          backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+          display: flex; align-items: center; justify-content: center;
+          padding: 18px;
+          animation: slideDown 0.16s ease both;
+        }
+        .detail-modal {
+          width: 100%; max-width: 520px; max-height: 85vh;
+          display: flex; flex-direction: column;
+          background: var(--card-background-color, #161d26);
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.24));
+          border-radius: 16px;
+          box-shadow: 0 24px 60px rgba(0,0,0,0.5);
+          overflow: hidden;
+        }
+        .detail-head {
+          display: flex; justify-content: space-between; align-items: center;
+          padding: 14px 18px;
+          border-bottom: 1px solid var(--divider-color, rgba(148,163,184,0.16));
+        }
+        .detail-head h3 { margin: 0; font-size: 1rem; font-weight: 700; }
+        .detail-close {
+          background: rgba(148,163,184,0.12); color: var(--primary-text-color);
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.2));
+          border-radius: 8px; padding: 5px 11px; font-size: 0.78rem; font-weight: 600; cursor: pointer;
+        }
+        .detail-close:hover { background: rgba(148,163,184,0.22); }
+        .detail-body { padding: 16px 18px 20px; overflow-y: auto; }
+        .detail-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+        .detail-desc { font-size: 0.96rem; font-weight: 700; }
+        .detail-sub { font-size: 0.78rem; color: var(--secondary-text-color); margin-top: 2px; }
+        .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+        .detail-item {
+          background: rgba(148,163,184,0.07);
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.14));
+          border-radius: 10px; padding: 9px 11px;
+          display: flex; flex-direction: column; gap: 3px; font-size: 0.8rem;
+        }
+        .modal-chart-wrap {
+          background: rgba(148,163,184,0.06);
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.14));
+          border-radius: 12px; padding: 12px 14px;
+        }
+        .modal-chart-title { font-size: 0.78rem; font-weight: 700; color: var(--secondary-text-color); margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
+        .modal-bars { display: flex; align-items: flex-end; gap: 10px; height: 140px; }
+        .modal-bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; gap: 5px; }
+        .modal-bar-val { font-size: 0.72rem; font-weight: 600; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
+        .modal-bar-track { width: 100%; flex: 1; display: flex; align-items: flex-end; }
+        .modal-bar-fill {
+          width: 100%; border-radius: 6px 6px 2px 2px;
+          background: rgba(148,163,184,0.22);
+          transform-origin: bottom;
+          animation: barRise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .modal-bar-fill.nz { background: linear-gradient(180deg, #3cd2a5, #4e9cff); }
+        .modal-bar-lbl { font-size: 0.7rem; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
         .tl-rail { display: flex; flex-direction: column; align-items: center; height: 100%; position: relative; }
         .tl-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 4px; z-index: 1; }
         .tl-dot.ok { background: #3cd2a5; }
@@ -865,7 +1050,7 @@ class MyJPSCard extends HTMLElement {
         ? `<div class="timeline">${checks
           .map(
             (c) => `
-                <div class="tl-item">
+                <div class="tl-item ${c.request_id ? "clickable" : ""}" ${c.request_id ? `data-req-id="${this._esc(c.request_id)}" data-req-date="${this._esc(c.request_date || "")}" title="Click to view check details"` : ""}>
                   <div class="tl-rail">
                     <span class="tl-dot ${(c.status || "").toLowerCase() === "available" ? "ok" : "warn"}"></span>
                     <span class="tl-line"></span>
@@ -914,6 +1099,7 @@ class MyJPSCard extends HTMLElement {
         : ""
       }
       </ha-card>
+      ${this._buildDetailModalHtml()}
     `;
 
     this.shadowRoot.querySelectorAll("[data-entity]").forEach((el) => {
@@ -924,6 +1110,28 @@ class MyJPSCard extends HTMLElement {
         this._openMoreInfo(eid);
       });
     });
+
+    this.shadowRoot.querySelectorAll(".tl-item[data-req-id]").forEach((row) => {
+      row.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this._openCheckDetails(
+          accountNumber,
+          row.getAttribute("data-req-id"),
+          row.getAttribute("data-req-date")
+        );
+      });
+    });
+
+    const detailBackdrop = this.shadowRoot.getElementById("detailBackdrop");
+    if (detailBackdrop) {
+      detailBackdrop.addEventListener("click", (e) => {
+        if (e.target === detailBackdrop) this._closeCheckDetails();
+      });
+    }
+    const detailClose = this.shadowRoot.getElementById("detailClose");
+    if (detailClose) {
+      detailClose.addEventListener("click", () => this._closeCheckDetails());
+    }
 
     const newTl = this.shadowRoot.querySelector(".timeline");
     if (newTl && prevTimelineScroll) newTl.scrollTop = prevTimelineScroll;

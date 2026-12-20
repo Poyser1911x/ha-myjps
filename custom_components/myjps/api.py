@@ -248,6 +248,44 @@ class MyJPSClient:
         )
         return data.get("result") or {}
 
+    async def async_get_meter_status_request_details(
+        self, request_id: str, request_date: str | None = None
+    ) -> dict[str, Any]:
+        """Return detailed results and hourly usages for a meter status check."""
+        params: dict[str, Any] = {"RequestId": request_id}
+        if request_date:
+            params["RequestDate"] = request_date
+        else:
+            params["RequestDate"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+        data = await self._get(
+            "/api/services/usage/Meter/GetMeterStatusRequestDetails",
+            params=params,
+        )
+        return (data.get("result") or {}).get("meterStatusRequest") or {}
+
+    async def async_mark_notification_read(self, notification_key: str) -> dict[str, Any]:
+        """Mark a push notification as read."""
+        await self._ensure_token()
+        uid: int | str | None = self.user_id
+        if isinstance(uid, str) and uid.isdigit():
+            uid = int(uid)
+        payload = {
+            "notificationKey": notification_key,
+            "userId": uid,
+        }
+        headers = {
+            **self._auth_headers(),
+            "Content-Type": "application/json; charset=UTF-8",
+        }
+        async with self._session.post(
+            f"{BASE_URL}/api/services/communication/Notifications/MarkPushNotificationAsRead",
+            json=payload,
+            headers=headers,
+            timeout=DEFAULT_TIMEOUT,
+        ) as resp:
+            resp.raise_for_status()
+            return await resp.json()
+
     async def async_request_meter_check(self, account_number: str) -> dict[str, Any]:
         """Trigger an asynchronous meter service check."""
         await self._ensure_token()

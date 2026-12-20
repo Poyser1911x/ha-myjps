@@ -54,6 +54,7 @@ def _compact_status_history(requests: list[dict[str, Any]]) -> list[dict[str, An
         comp_date = res.get("completionDate")
         history.append(
             {
+                "request_id": req.get("requestId"),
                 "request_date": req_date,
                 "completion_date": comp_date,
                 "meter_number": req.get("meterNumber"),
