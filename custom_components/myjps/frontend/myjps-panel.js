@@ -1,12 +1,12 @@
 /**
- * Built-in MyJPS Sidebar Panel for Home Assistant (v1.9.1)
+ * Built-in MyJPS Sidebar Panel for Home Assistant (v1.9.2)
  *
  * Automatically discovers every MyJPS account from `hass.states` and renders
  * a responsive dashboard grid of <myjps-card> components with 21 grouped themes
  * via a `>` popout submenu, Lucide icons, live outage & clickable unread alerts.
  */
 
-import "./myjps-card.js?v=1.9.1";
+import "./myjps-card.js?v=1.9.2";
 
 const THEME_GROUPS = [
   {
@@ -511,6 +511,19 @@ class MyJPSPanel extends HTMLElement {
           border: 1px solid var(--divider-color, rgba(148,163,184,0.16));
           border-radius: 14px;
         }
+        .panel-footer {
+          text-align: center;
+          padding: 6px 20px 28px;
+          font-size: 0.76rem;
+          color: var(--secondary-text-color);
+          opacity: 0.8;
+        }
+        .panel-footer a {
+          color: var(--mj-accent-2, #4e9cff);
+          text-decoration: none;
+          font-weight: 600;
+        }
+        .panel-footer a:hover { text-decoration: underline; }
       </style>
       <div class="topbar">
         <div class="brand">
@@ -534,6 +547,9 @@ class MyJPSPanel extends HTMLElement {
       <div class="wrap">
         <div class="grid" id="grid"></div>
       </div>
+      <footer class="panel-footer">
+        Made by <strong>D. Poyser</strong> &middot; <a href="https://poyser.me" target="_blank" rel="noopener">poyser.me</a>
+      </footer>
       <div class="alerts-backdrop" id="alertsBackdrop" hidden>
         <div class="alerts-modal" role="dialog" aria-label="MyJPS Alerts">
           <div class="alerts-head">

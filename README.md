@@ -95,5 +95,8 @@ data:
   - `sensor` — **Active Outages**
   - `sensor` — **Customers Affected**
 
+## Credits
+Made by **D. Poyser** · [poyser.me](https://poyser.me)
+
 ## License
 MIT
