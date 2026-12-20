@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v2.3.6)
+ * MyJPS Dashboard Card for Home Assistant (v2.3.7)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -365,8 +365,8 @@ class MyJPSCard extends HTMLElement {
             const pct = val >= 0.005 ? Math.max(8, (val / maxVal) * 100) : 4;
             const lbl = this._fmtDateTime(u.timestamp);
             const shortHr = u.timestamp ? this._fmtHour(Number(String(u.timestamp).slice(11, 13))) : "";
-            return `<div class="modal-bar-col" title="${this._esc(lbl)}: ${val.toFixed(2)} kWh">
-                    <div class="modal-bar-val">${val > 0 ? val.toFixed(2) : "0.00"}</div>
+            return `<div class="modal-bar-col" title="${this._esc(lbl)}: ${val.toFixed(3)} kWh">
+                    <div class="modal-bar-val">${val.toFixed(3)}</div>
                     <div class="modal-bar-track">
                       <div class="modal-bar-fill ${val >= 0.005 ? "nz" : ""}" style="height:${pct.toFixed(1)}%;animation-delay:${idx * 55}ms"></div>
                     </div>
@@ -483,7 +483,7 @@ class MyJPSCard extends HTMLElement {
   _fmtKwh(val) {
     const n = Number(val);
     if (!Number.isFinite(n)) return "—";
-    return `${n.toFixed(2)} kWh`;
+    return `${n.toFixed(3)} kWh`;
   }
 
   _fmtDate(iso) {
@@ -731,7 +731,7 @@ class MyJPSCard extends HTMLElement {
         const hitW = bw + gap;
         const hitX = Math.max(0, x - gap / 2);
         const fill = effectiveVal > 0 ? `url(#${gid})` : "rgba(148,163,184,0.22)";
-        const valText = s.val > 0 && s.val < 0.005 ? `${s.val.toFixed(4)} kWh` : `${s.val.toFixed(2)} kWh`;
+        const valText = `${s.val.toFixed(3)} kWh`;
         const costText =
           estRate > 0 && s.val > 0
             ? `~JMD ${(s.val * estRate).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -1532,7 +1532,7 @@ class MyJPSCard extends HTMLElement {
         <div class="chart-kpis">
           ${this._loading
         ? `<div class="kpi-left"><span class="skel-line" style="width:96px"></span><span class="skel-line" style="width:168px"></span></div>`
-        : `<div class="kpi-left"><span>Total: <strong>${total.toFixed(2)} kWh</strong></span><span>Peak: <strong>${peak.val.toFixed(2)} kWh</strong> (${peak.label})</span></div>${estRate > 0 ? `<span class="rate-pill tip-right" data-tip="${this._esc(rateTip)}">~JMD ${estRate.toFixed(2)}/kWh</span>` : ""}`
+        : `<div class="kpi-left"><span>Total: <strong>${total.toFixed(3)} kWh</strong></span><span>Peak: <strong>${peak.val.toFixed(3)} kWh</strong> (${peak.label})</span></div>${estRate > 0 ? `<span class="rate-pill tip-right" data-tip="${this._esc(rateTip)}">~JMD ${estRate.toFixed(2)}/kWh</span>` : ""}`
       }
         </div>
 

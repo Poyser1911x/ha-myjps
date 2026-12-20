@@ -33,9 +33,9 @@ from .const import (
 )
 from .coordinator import MyJPSCoordinator
 
-CARD_URL = "/myjps_static/myjps-card.js?v=2.3.6"
+CARD_URL = "/myjps_static/myjps-card.js?v=2.3.7"
 CARD_PATH = Path(__file__).parent / "frontend" / "myjps-card.js"
-PANEL_URL = "/myjps_static/myjps-panel.js?v=2.3.6"
+PANEL_URL = "/myjps_static/myjps-panel.js?v=2.3.7"
 PANEL_PATH = Path(__file__).parent / "frontend" / "myjps-panel.js"
 PDF_VIEWER_PATH = Path(__file__).parent / "frontend" / "pdf-viewer.html"
 ICON_PATH = Path(__file__).parent / "brand" / "icon.png"
