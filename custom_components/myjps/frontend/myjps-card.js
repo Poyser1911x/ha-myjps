@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v2.0.0)
+ * MyJPS Dashboard Card for Home Assistant (v2.1.0)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -33,6 +33,10 @@ class MyJPSCard extends HTMLElement {
     this._billModal = null;
     this._hasEntered = false;
     this._lastChartAnimKey = "";
+    this._slideDir = 0;
+    this._calOpen = false;
+    this._calYear = Number(this._date.slice(0, 4));
+    this._calMonth = Number(this._date.slice(5, 7)) - 1;
     this._error = "";
     this._lastFetchKey = "";
     if (!this.shadowRoot) {
@@ -82,6 +86,7 @@ class MyJPSCard extends HTMLElement {
       this._toast ? `${this._toast.type}|${this._toast.title}|${this._toast.msg}` : "",
       this._detailModal ? `${this._detailModal.loading ? "L" : "D"}|${this._detailModal.requestId}|${this._detailModal.error || ""}` : "",
       this._billModal ? `${this._billModal.date}|${this._billModal.mode}` : "",
+      this._calOpen ? `C|${this._calYear}|${this._calMonth}` : "",
       this._error,
       this._lastFetchKey,
       this._liveSeries ? this._liveSeries.length : "null",
@@ -204,6 +209,52 @@ class MyJPSCard extends HTMLElement {
   _closeBillModal() {
     this._billModal = null;
     this._render();
+  }
+
+  _buildCalendarPopoverHtml() {
+    if (!this._calOpen) return "";
+    const monthNames = [
+      "January", "February", "March", "April", "May", "June",
+      "July", "August", "September", "October", "November", "December",
+    ];
+    const yr = this._calYear;
+    const mo = this._calMonth;
+    const firstDay = new Date(yr, mo, 1).getDay();
+    const daysInMonth = new Date(yr, mo + 1, 0).getDate();
+    const todayIso = this._todayIso();
+    const cells = [];
+    for (let i = 0; i < firstDay; i++) {
+      cells.push(`<span class="cal-empty"></span>`);
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      const iso = `${yr}-${String(mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      const isSel = iso === this._date;
+      const isToday = iso === todayIso;
+      const isFuture = iso > todayIso;
+      cells.push(
+        `<button class="cal-day ${isSel ? "selected" : ""} ${isToday ? "today" : ""} ${isFuture ? "future" : ""}" data-cal-date="${iso}">${d}</button>`
+      );
+    }
+    const yest = new Date();
+    yest.setDate(yest.getDate() - 1);
+    const yestIso = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, "0")}-${String(yest.getDate()).padStart(2, "0")}`;
+    return `
+      <div class="cal-popover" id="calPopover">
+        <div class="cal-head">
+          <button class="cal-nav" id="calPrev" title="Previous month">${this._icon("chevLeft", 15)}</button>
+          <span class="cal-title">${monthNames[mo]} ${yr}</span>
+          <button class="cal-nav" id="calNext" title="Next month">${this._icon("chevRight", 15)}</button>
+        </div>
+        <div class="cal-dow">
+          <span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span>
+        </div>
+        <div class="cal-grid">${cells.join("")}</div>
+        <div class="cal-foot">
+          <button class="cal-quick" data-cal-date="${yestIso}">Yesterday</button>
+          <button class="cal-quick primary" data-cal-date="${todayIso}">Today</button>
+        </div>
+      </div>
+    `;
   }
 
   _buildBillModalHtml() {
@@ -663,25 +714,35 @@ class MyJPSCard extends HTMLElement {
       })
       .join("");
 
+    const slideCls =
+      shouldAnimateBars && this._slideDir < 0
+        ? "slide-left"
+        : shouldAnimateBars && this._slideDir > 0
+        ? "slide-right"
+        : "";
+    if (shouldAnimateBars) this._slideDir = 0;
+
     return `
-      <div class="chart-tooltip" id="chartTooltip" hidden>
-        <div class="tt-label"><span class="tt-dot"></span><span id="ttLabelText"></span></div>
-        <div class="tt-val" id="ttValText"></div>
-      </div>
-      <svg class="chart-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-        <defs>
-          <linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="var(--mj-accent-1, #3cd2a5)" />
-            <stop offset="100%" stop-color="var(--mj-accent-2, #4e9cff)" />
-          </linearGradient>
-        </defs>
-        ${gridLines}
-        ${bars}
-      </svg>
-      <div class="chart-axis">
-        <span>${series[0]?.short || ""}</span>
-        <span>${series[Math.floor(series.length / 2)]?.short || ""}</span>
-        <span>${series[series.length - 1]?.short || ""}</span>
+      <div class="chart-wrap ${slideCls}">
+        <div class="chart-tooltip" id="chartTooltip" hidden>
+          <div class="tt-label"><span class="tt-dot"></span><span id="ttLabelText"></span></div>
+          <div class="tt-val" id="ttValText"></div>
+        </div>
+        <svg class="chart-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--mj-accent-1, #3cd2a5)" />
+              <stop offset="100%" stop-color="var(--mj-accent-2, #4e9cff)" />
+            </linearGradient>
+          </defs>
+          ${gridLines}
+          ${bars}
+        </svg>
+        <div class="chart-axis">
+          <span>${series[0]?.short || ""}</span>
+          <span>${series[Math.floor(series.length / 2)]?.short || ""}</span>
+          <span>${series[series.length - 1]?.short || ""}</span>
+        </div>
       </div>
     `;
   }
@@ -798,6 +859,96 @@ class MyJPSCard extends HTMLElement {
         @keyframes spin {
           to { transform: rotate(360deg); }
         }
+        @keyframes chartSlideLeft {
+          from { opacity: 0; transform: translateX(-18px); }
+          to { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes chartSlideRight {
+          from { opacity: 0; transform: translateX(18px); }
+          to { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes calPop {
+          from { opacity: 0; transform: translateY(-6px) scale(0.95); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes rowIn {
+          from { opacity: 0; transform: translateY(6px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes kpiPop {
+          from { opacity: 0.4; transform: translateY(3px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        .chart-wrap.slide-left { animation: chartSlideLeft 0.34s cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .chart-wrap.slide-right { animation: chartSlideRight 0.34s cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .chart-kpis.kpi-anim { animation: kpiPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .tl-item, .bill-row { animation: rowIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .tl-item:nth-child(2), .bill-row:nth-child(2) { animation-delay: 25ms; }
+        .tl-item:nth-child(3), .bill-row:nth-child(3) { animation-delay: 50ms; }
+        .tl-item:nth-child(4), .bill-row:nth-child(4) { animation-delay: 75ms; }
+        .tl-item:nth-child(5), .bill-row:nth-child(5) { animation-delay: 100ms; }
+        .tl-item:nth-child(6), .bill-row:nth-child(6) { animation-delay: 125ms; }
+        .tl-item:nth-child(n+7), .bill-row:nth-child(n+7) { animation-delay: 145ms; }
+        .date-pill-wrap { position: relative; }
+        .cal-popover {
+          position: absolute; right: 0; top: calc(100% + 10px); z-index: 60;
+          width: 278px; padding: 14px;
+          background: color-mix(in srgb, var(--card-background-color, #161d26) 96%, transparent);
+          backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.24));
+          border-radius: 16px;
+          box-shadow: 0 22px 52px rgba(0, 0, 0, 0.42);
+          animation: calPop 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .cal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .cal-title { font-size: 0.88rem; font-weight: 700; letter-spacing: -0.01em; }
+        .cal-nav {
+          width: 28px; height: 28px; border-radius: 8px;
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.2));
+          background: rgba(148,163,184,0.09); color: var(--primary-text-color);
+          display: inline-flex; align-items: center; justify-content: center;
+          cursor: pointer; transition: background 0.14s ease, transform 0.1s ease;
+        }
+        .cal-nav:hover { background: rgba(148,163,184,0.2); }
+        .cal-nav:active { transform: scale(0.92); }
+        .cal-dow {
+          display: grid; grid-template-columns: repeat(7, 1fr);
+          text-align: center; font-size: 0.68rem; font-weight: 700;
+          color: var(--secondary-text-color); margin-bottom: 6px;
+        }
+        .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+        .cal-day {
+          height: 32px; border: none; border-radius: 9px;
+          background: transparent; color: var(--primary-text-color);
+          font-size: 0.78rem; font-weight: 600; font-family: inherit;
+          cursor: pointer; font-variant-numeric: tabular-nums;
+          transition: background 0.12s ease, transform 0.1s ease, color 0.12s ease;
+        }
+        .cal-day:hover { background: rgba(148,163,184,0.18); transform: scale(1.06); }
+        .cal-day.today { box-shadow: inset 0 0 0 1.5px var(--mj-accent-1, #3cd2a5); }
+        .cal-day.selected {
+          background: linear-gradient(135deg, var(--mj-accent-1, #3cd2a5), var(--mj-accent-2, #4e9cff));
+          color: #0b1117; font-weight: 700;
+          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+        }
+        .cal-day.future { opacity: 0.42; }
+        .cal-foot {
+          display: flex; gap: 8px; margin-top: 12px; padding-top: 10px;
+          border-top: 1px solid var(--divider-color, rgba(148,163,184,0.16));
+        }
+        .cal-quick {
+          flex: 1; padding: 6px 10px; border-radius: 9px;
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.22));
+          background: rgba(148,163,184,0.1); color: var(--primary-text-color);
+          font-size: 0.75rem; font-weight: 600; font-family: inherit;
+          cursor: pointer; transition: filter 0.14s ease, transform 0.1s ease;
+        }
+        .cal-quick.primary {
+          background: var(--mj-btn-bg, rgba(78,156,255,0.16));
+          border-color: var(--mj-btn-bd, rgba(78,156,255,0.42));
+        }
+        .cal-quick:hover { filter: brightness(1.16); }
+        .cal-quick:active { transform: scale(0.96); }
         ha-card {
           display: block;
           padding: 26px 28px;
@@ -1264,14 +1415,16 @@ class MyJPSCard extends HTMLElement {
         .map((opt) => `<option value="${opt}" ${this._interval === opt ? "selected" : ""}>${opt}</option>`)
         .join("")}
             </select>
-            <div class="date-pill">
-              <button class="nav-btn" id="btnPrev" title="Previous">${this._icon("chevLeft", 15)}</button>
-              <div class="date-trigger" title="Pick date">
-                <span>${this._dateLabel()}</span>
-                ${this._icon("calendar", 13)}
-                <input class="hidden-picker" type="date" id="datePicker" value="${this._date}" />
+            <div class="date-pill-wrap">
+              <div class="date-pill">
+                <button class="nav-btn" id="btnPrev" title="Previous">${this._icon("chevLeft", 15)}</button>
+                <button class="date-trigger" id="dateTrigger" type="button" style="background:transparent;border:none;font-family:inherit;">
+                  <span>${this._dateLabel()}</span>
+                  ${this._icon("calendar", 13)}
+                </button>
+                <button class="nav-btn" id="btnNext" title="Next">${this._icon("chevRight", 15)}</button>
               </div>
-              <button class="nav-btn" id="btnNext" title="Next">${this._icon("chevRight", 15)}</button>
+              ${this._buildCalendarPopoverHtml()}
             </div>
           </div>
         </div>
@@ -1452,25 +1605,78 @@ class MyJPSCard extends HTMLElement {
     const prev = this.shadowRoot.getElementById("btnPrev");
     if (prev) {
       prev.addEventListener("click", () => {
+        this._slideDir = -1;
         this._date = this._shiftDate(this._date, this._interval, -1);
+        this._calYear = Number(this._date.slice(0, 4));
+        this._calMonth = Number(this._date.slice(5, 7)) - 1;
+        this._calOpen = false;
         this._fetchLiveSeries(accountNumber);
       });
     }
     const next = this.shadowRoot.getElementById("btnNext");
     if (next) {
       next.addEventListener("click", () => {
+        this._slideDir = 1;
         this._date = this._shiftDate(this._date, this._interval, 1);
+        this._calYear = Number(this._date.slice(0, 4));
+        this._calMonth = Number(this._date.slice(5, 7)) - 1;
+        this._calOpen = false;
         this._fetchLiveSeries(accountNumber);
       });
     }
-    const picker = this.shadowRoot.getElementById("datePicker");
-    if (picker) {
-      picker.addEventListener("change", (e) => {
-        if (e.target.value) {
-          this._date = e.target.value;
-          this._fetchLiveSeries(accountNumber);
+    const dateTrigger = this.shadowRoot.getElementById("dateTrigger");
+    if (dateTrigger) {
+      dateTrigger.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this._calOpen = !this._calOpen;
+        if (this._calOpen) {
+          this._calYear = Number(this._date.slice(0, 4));
+          this._calMonth = Number(this._date.slice(5, 7)) - 1;
         }
+        this._render();
       });
+    }
+    const calPopover = this.shadowRoot.getElementById("calPopover");
+    if (calPopover) {
+      calPopover.addEventListener("click", (e) => e.stopPropagation());
+      const calPrev = this.shadowRoot.getElementById("calPrev");
+      if (calPrev) {
+        calPrev.addEventListener("click", () => {
+          this._calMonth -= 1;
+          if (this._calMonth < 0) { this._calMonth = 11; this._calYear -= 1; }
+          this._render();
+        });
+      }
+      const calNext = this.shadowRoot.getElementById("calNext");
+      if (calNext) {
+        calNext.addEventListener("click", () => {
+          this._calMonth += 1;
+          if (this._calMonth > 11) { this._calMonth = 0; this._calYear += 1; }
+          this._render();
+        });
+      }
+      calPopover.querySelectorAll("[data-cal-date]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const chosen = btn.getAttribute("data-cal-date");
+          if (!chosen) return;
+          this._slideDir = chosen < this._date ? -1 : chosen > this._date ? 1 : 0;
+          this._date = chosen;
+          this._calYear = Number(chosen.slice(0, 4));
+          this._calMonth = Number(chosen.slice(5, 7)) - 1;
+          this._calOpen = false;
+          this._fetchLiveSeries(accountNumber);
+        });
+      });
+      this.shadowRoot.addEventListener(
+        "click",
+        () => {
+          if (this._calOpen) {
+            this._calOpen = false;
+            this._render();
+          }
+        },
+        { once: true }
+      );
     }
     const strip = this.shadowRoot.getElementById("healthStrip");
     if (strip) {
