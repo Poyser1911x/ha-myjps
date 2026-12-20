@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v1.9.7)
+ * MyJPS Dashboard Card for Home Assistant (v1.9.8)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -235,13 +235,12 @@ class MyJPSCard extends HTMLElement {
             </div>
           </div>
           <div class="bill-viewer-body">
-            ${
-              mode === "pdf" && pdfUrl
-                ? `<iframe class="bill-iframe" src="${this._esc(viewerUrl)}" title="Bill PDF ${this._esc(date)}"></iframe>`
-                : imageUrl
-                ? `<img class="bill-img" src="${this._esc(imageUrl)}" alt="Bill Image ${this._esc(date)}" />`
-                : `<div class="muted" style="padding:36px;text-align:center;">No preview available for this bill.</div>`
-            }
+            ${mode === "pdf" && pdfUrl
+        ? `<iframe class="bill-iframe" src="${this._esc(viewerUrl)}" title="Bill PDF ${this._esc(date)}"></iframe>`
+        : imageUrl
+          ? `<img class="bill-img" src="${this._esc(imageUrl)}" alt="Bill Image ${this._esc(date)}" />`
+          : `<div class="muted" style="padding:36px;text-align:center;">No preview available for this bill.</div>`
+      }
           </div>
         </div>
       </div>
@@ -281,20 +280,20 @@ class MyJPSCard extends HTMLElement {
             <div class="modal-chart-title">Recent Hourly Readings</div>
             <div class="modal-bars">
               ${sortedUsages
-                .map((u, idx) => {
-                  const val = Number(u.kwhValue || 0);
-                  const pct = val >= 0.005 ? Math.max(8, (val / maxVal) * 100) : 4;
-                  const lbl = this._fmtDateTime(u.timestamp);
-                  const shortHr = u.timestamp ? this._fmtHour(Number(String(u.timestamp).slice(11, 13))) : "";
-                  return `<div class="modal-bar-col" title="${this._esc(lbl)}: ${val.toFixed(2)} kWh">
+          .map((u, idx) => {
+            const val = Number(u.kwhValue || 0);
+            const pct = val >= 0.005 ? Math.max(8, (val / maxVal) * 100) : 4;
+            const lbl = this._fmtDateTime(u.timestamp);
+            const shortHr = u.timestamp ? this._fmtHour(Number(String(u.timestamp).slice(11, 13))) : "";
+            return `<div class="modal-bar-col" title="${this._esc(lbl)}: ${val.toFixed(2)} kWh">
                     <div class="modal-bar-val">${val > 0 ? val.toFixed(2) : "0.00"}</div>
                     <div class="modal-bar-track">
                       <div class="modal-bar-fill ${val >= 0.005 ? "nz" : ""}" style="height:${pct.toFixed(1)}%;animation-delay:${idx * 55}ms"></div>
                     </div>
                     <div class="modal-bar-lbl">${this._esc(shortHr)}</div>
                   </div>`;
-                })
-                .join("")}
+          })
+          .join("")}
             </div>
           </div>`
         : `<div class="muted" style="margin-top:12px;">No hourly usage readings included in this check.</div>`;

@@ -248,6 +248,12 @@
         callWS: async () => ({ response: { usage: [] } }),
       };
 
+      // Replace HA static path logo with relative local path for standalone preview.
+      requestAnimationFrame(() => {
+        const logo = panel.shadowRoot?.querySelector(".brand-logo");
+        if (logo) logo.src = "../custom_components/myjps/brand/icon.png";
+      });
+
       const isStaticShot = new URLSearchParams(window.location.search).has("static");
       if (isStaticShot) {
         const noAnim = document.createElement("style");
