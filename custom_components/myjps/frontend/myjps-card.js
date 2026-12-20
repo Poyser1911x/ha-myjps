@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v2.3.13)
+ * MyJPS Dashboard Card for Home Assistant (v2.3.14)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -1025,12 +1025,16 @@ class MyJPSCard extends HTMLElement {
           position: absolute; right: 0; top: calc(100% + 10px); z-index: 60;
           width: 278px; padding: 14px;
           background: var(--card-background-color, #161d26);
-          background: color-mix(in srgb, var(--card-background-color, #161d26) 96%, transparent);
           backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
           border: 1px solid var(--divider-color, rgba(148,163,184,0.24));
           border-radius: 16px;
           box-shadow: 0 22px 52px rgba(0, 0, 0, 0.42);
           animation: calPop 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        @supports (background: color-mix(in srgb, red 50%, blue)) {
+          .cal-popover {
+            background: color-mix(in srgb, var(--card-background-color, #161d26) 96%, transparent);
+          }
         }
         .cal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
         .cal-title { font-size: 0.88rem; font-weight: 700; letter-spacing: -0.01em; }

@@ -1,12 +1,12 @@
 /**
- * Built-in MyJPS Sidebar Panel for Home Assistant (v2.3.13)
+ * Built-in MyJPS Sidebar Panel for Home Assistant (v2.3.14)
  *
  * Automatically discovers every MyJPS account from `hass.states` and renders
  * a responsive dashboard grid of <myjps-card> components with the official
  * JPS default theme plus curated color schemes in a hover-friendly `>` menu.
  */
 
-import "./myjps-card.js?v=2.3.13";
+import "./myjps-card.js?v=2.3.14";
 
 const THEME_GROUPS = [
   {
@@ -308,13 +308,17 @@ class MyJPSPanel extends HTMLElement {
           display: block;
           min-height: 100vh;
           background: var(--primary-background-color, #0d1117);
-          background:
-            radial-gradient(ellipse 80% 45% at 15% 0%, color-mix(in srgb, var(--mj-accent-1, #3cd2a5) 14%, transparent), transparent 65%),
-            radial-gradient(ellipse 70% 40% at 88% 0%, color-mix(in srgb, var(--mj-accent-2, #4e9cff) 14%, transparent), transparent 65%),
-            var(--primary-background-color, #0d1117);
           color: var(--primary-text-color, #e6edf3);
           font-family: var(--paper-font-body1_-_font-family, system-ui, sans-serif);
           transition: background 0.25s ease, color 0.25s ease;
+        }
+        @supports (background: color-mix(in srgb, red 50%, blue)) {
+          :host {
+            background:
+              radial-gradient(ellipse 80% 45% at 15% 0%, color-mix(in srgb, var(--mj-accent-1, #3cd2a5) 14%, transparent), transparent 65%),
+              radial-gradient(ellipse 70% 40% at 88% 0%, color-mix(in srgb, var(--mj-accent-2, #4e9cff) 14%, transparent), transparent 65%),
+              var(--primary-background-color, #0d1117);
+          }
         }
         .lucide { flex-shrink: 0; vertical-align: middle; }
         @keyframes modalFadeIn { from { opacity: 0; } to { opacity: 1; } }
@@ -328,10 +332,14 @@ class MyJPSPanel extends HTMLElement {
           gap: 12px;
           padding: 16px 36px;
           background: var(--app-header-background-color, #161b22);
-          background: color-mix(in srgb, var(--app-header-background-color, #161b22) 84%, transparent);
           backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
           border-bottom: 1px solid var(--divider-color, rgba(148,163,184,0.16));
           transition: background 0.25s ease;
+        }
+        @supports (background: color-mix(in srgb, red 50%, blue)) {
+          .topbar {
+            background: color-mix(in srgb, var(--app-header-background-color, #161b22) 84%, transparent);
+          }
         }
         .brand { display: flex; align-items: center; gap: 12px; }
         .menu-btn {
@@ -548,7 +556,7 @@ class MyJPSPanel extends HTMLElement {
           <button class="menu-btn" id="btnMenu" aria-label="Open menu" title="Toggle sidebar">
             ${this._icon("menu", 20)}
           </button>
-          <img class="brand-logo" src="/myjps_static/icon.png?v=2.3.13" alt="MyJPS" />
+          <img class="brand-logo" src="/myjps_static/icon.png?v=2.3.14" alt="MyJPS" />
           <div>
             <h1>MyJPS Energy Dashboard</h1>
             <div class="sub">Auto-discovered accounts, live usage, billing &amp; meter checks</div>
