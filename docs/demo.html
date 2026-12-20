@@ -1,252 +1,256 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>MyJPS Home Assistant Dashboard — Demo Preview</title>
-    <style>
-      :root {
-        --primary-background-color: #0d1117;
-        --app-header-background-color: #161b22;
-        --card-background-color: #161d26;
-        --ha-card-background: #161d26;
-        --primary-text-color: #e6edf3;
-        --secondary-text-color: #8b9bb0;
-        --divider-color: rgba(148, 163, 184, 0.16);
-        --ha-card-border-radius: 16px;
-        --paper-font-body1_-_font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      }
-      html, body {
-        margin: 0;
-        padding: 0;
-        background: var(--primary-background-color);
-        color: var(--primary-text-color);
-        font-family: var(--paper-font-body1_-_font-family);
-      }
-    </style>
-  </head>
-  <body>
-    <myjps-panel id="panel"></myjps-panel>
 
-    <script type="module">
-      import "../custom_components/myjps/frontend/myjps-panel.js";
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MyJPS Home Assistant Dashboard — Demo Preview</title>
+  <style>
+    :root {
+      --primary-background-color: #0d1117;
+      --app-header-background-color: #161b22;
+      --card-background-color: #161d26;
+      --ha-card-background: #161d26;
+      --primary-text-color: #e6edf3;
+      --secondary-text-color: #8b9bb0;
+      --divider-color: rgba(148, 163, 184, 0.16);
+      --ha-card-border-radius: 16px;
+      --paper-font-body1_-_font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
 
-      const today = new Date();
-      const isoDate = (d) => {
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, "0");
-        const day = String(d.getDate()).padStart(2, "0");
-        return `${y}-${m}-${day}`;
-      };
-      const todayIso = isoDate(today);
-      const due1 = new Date(today.getTime() + 6 * 86400000);
-      const due2 = new Date(today.getTime() + 9 * 86400000);
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--primary-background-color);
+      color: var(--primary-text-color);
+      font-family: var(--paper-font-body1_-_font-family);
+    }
+  </style>
+</head>
 
-      const makeHourly = (values) =>
-        values.map((v, h) => ({
-          readDate: `${todayIso}T${String(h).padStart(2, "0")}:00:00`,
-          usageValue: v,
-        }));
+<body>
+  <myjps-panel id="panel"></myjps-panel>
 
-      const makeBills = (count) =>
-        Array.from({ length: count }, (_, i) => {
-          const d = new Date(today.getFullYear(), today.getMonth() - i, 10);
-          return {
-            billDate: isoDate(d),
-            billPdfURL: "#demo-pdf",
-            billImageUrl: "#demo-image",
-          };
-        });
+  <script type="module">
+    import "../custom_components/myjps/frontend/myjps-panel.js";
 
-      const hourlyMain = [
-        0.18, 0.16, 0.21, 0.42, 0.78, 1.12, 0.94, 0.65,
-        0.48, 0.52, 0.61, 0.55, 0.44, 0.39, 0.47, 0.58,
-        0, 0, 0, 0, 0, 0, 0, 0,
-      ];
-      const hourlyGuest = [
-        0.09, 0.08, 0.51, 0.78, 0.42, 0.29, 0.24, 0.31,
-        0.19, 0.15, 0.22, 0.18, 0.16, 0.14, 0.17, 0.20,
-        0, 0, 0, 0, 0, 0, 0, 0,
-      ];
+    const today = new Date();
+    const isoDate = (d) => {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    };
+    const todayIso = isoDate(today);
+    const due1 = new Date(today.getTime() + 6 * 86400000);
+    const due2 = new Date(today.getTime() + 9 * 86400000);
 
-      const makeAccountStates = (prefix, acctNum, meterNum, title, cfg) => ({
-        [`sensor.${prefix}_service_status`]: {
-          entity_id: `sensor.${prefix}_service_status`,
-          state: "Connected",
-          last_updated: `${todayIso}T12:00:00Z`,
-          attributes: {
-            friendly_name: `${title} Service Status`,
-            account_number: acctNum,
-            meter_number: meterNum,
-          },
-        },
-        [`sensor.${prefix}_meter_status`]: {
-          entity_id: `sensor.${prefix}_meter_status`,
-          state: cfg.meterStatus,
-          last_updated: `${todayIso}T12:00:00Z`,
-          attributes: {
-            account_number: acctNum,
-            meter_number: meterNum,
-            status_history: cfg.checks,
-          },
-        },
-        [`sensor.${prefix}_balance_outstanding`]: {
-          entity_id: `sensor.${prefix}_balance_outstanding`,
-          state: String(cfg.balance),
-          last_updated: `${todayIso}T12:00:00Z`,
-          attributes: {},
-        },
-        [`sensor.${prefix}_bill_due_date`]: {
-          entity_id: `sensor.${prefix}_bill_due_date`,
-          state: cfg.dueDate,
-          last_updated: `${todayIso}T12:00:00Z`,
-          attributes: {},
-        },
-        [`sensor.${prefix}_current_period_usage`]: {
-          entity_id: `sensor.${prefix}_current_period_usage`,
-          state: String(cfg.cycleKwh),
-          last_updated: `${todayIso}T12:00:00Z`,
-          attributes: {},
-        },
-        [`sensor.${prefix}_current_period_charges`]: {
-          entity_id: `sensor.${prefix}_current_period_charges`,
-          state: String(cfg.cycleCharges),
-          last_updated: `${todayIso}T12:00:00Z`,
-          attributes: {},
-        },
-        [`sensor.${prefix}_projected_bill`]: {
-          entity_id: `sensor.${prefix}_projected_bill`,
-          state: String(cfg.projected),
-          last_updated: `${todayIso}T12:00:00Z`,
-          attributes: {},
-        },
-        [`sensor.${prefix}_monthly_budget`]: {
-          entity_id: `sensor.${prefix}_monthly_budget`,
-          state: String(cfg.budget),
-          last_updated: `${todayIso}T12:00:00Z`,
-          attributes: {},
-        },
-        [`sensor.${prefix}_latest_hourly_usage`]: {
-          entity_id: `sensor.${prefix}_latest_hourly_usage`,
-          state: String(cfg.hourly[5]),
-          last_updated: `${todayIso}T12:00:00Z`,
-          attributes: {
-            hourly_history: makeHourly(cfg.hourly),
-          },
-        },
-        [`sensor.${prefix}_daily_usage`]: {
-          entity_id: `sensor.${prefix}_daily_usage`,
-          state: String(cfg.hourly.reduce((a, b) => a + b, 0).toFixed(2)),
-          last_updated: `${todayIso}T12:00:00Z`,
-          attributes: { daily_history: [] },
-        },
-        [`sensor.${prefix}_last_billed_usage`]: {
-          entity_id: `sensor.${prefix}_last_billed_usage`,
-          state: "412.50",
-          last_updated: `${todayIso}T12:00:00Z`,
-          attributes: { monthly_history: [] },
-        },
-        [`sensor.${prefix}_latest_bill_pdf`]: {
-          entity_id: `sensor.${prefix}_latest_bill_pdf`,
-          state: "#demo-pdf",
-          last_updated: `${todayIso}T12:00:00Z`,
-          attributes: { bills: makeBills(12) },
-        },
-        [`binary_sensor.${prefix}_in_outage`]: {
-          entity_id: `binary_sensor.${prefix}_in_outage`,
-          state: "off",
-          last_updated: `${todayIso}T12:00:00Z`,
-          attributes: {},
-        },
-        [`button.${prefix}_check_meter_status`]: {
-          entity_id: `button.${prefix}_check_meter_status`,
-          state: "unknown",
-          last_updated: `${todayIso}T12:00:00Z`,
-          attributes: {},
-        },
+    const makeHourly = (values) =>
+      values.map((v, h) => ({
+        readDate: `${todayIso}T${String(h).padStart(2, "0")}:00:00`,
+        usageValue: v,
+      }));
+
+    const makeBills = (count) =>
+      Array.from({ length: count }, (_, i) => {
+        const d = new Date(today.getFullYear(), today.getMonth() - i, 10);
+        return {
+          billDate: isoDate(d),
+          billPdfURL: "#demo-pdf",
+          billImageUrl: "#demo-image",
+        };
       });
 
-      const states = {
-        ...makeAccountStates("jps_account_100001_200001", "100001-200001", "4100123", "Main Residence", {
-          meterStatus: "Available",
-          balance: 28450.75,
-          dueDate: isoDate(due1),
-          cycleKwh: 142.6,
-          cycleCharges: 4120.4,
-          projected: 7850.0,
-          budget: 0,
-          hourly: hourlyMain,
-          checks: [
-            { request_date: `${todayIso}T09:15:00`, meter_number: "4100123", status: "Available", duration: "2s" },
-            { request_date: `${todayIso}T06:00:00`, meter_number: "4100123", status: "Available", duration: "1s" },
-            { request_date: `${todayIso}T03:00:00`, meter_number: "4100123", status: "Available", duration: "3s" },
-            { request_date: `${todayIso}T00:10:00`, meter_number: "4100123", status: "Available", duration: "2s" },
-            { request_date: `${todayIso}T00:01:00`, meter_number: "4100123", status: "Available", duration: "1s" },
-          ],
-        }),
-        ...makeAccountStates("jps_account_100002_200002", "100002-200002", "4100456", "Guest Cottage", {
-          meterStatus: "Unreachable",
-          balance: 12910.2,
-          dueDate: isoDate(due2),
-          cycleKwh: 38.4,
-          cycleCharges: 1280.9,
-          projected: 4190.5,
-          budget: 6000,
-          hourly: hourlyGuest,
-          checks: [
-            { request_date: `${todayIso}T10:30:00`, meter_number: "4100456", status: "Unreachable", duration: "10m 12s" },
-            { request_date: `${todayIso}T07:15:00`, meter_number: "4100456", status: "Unreachable", duration: "10m 05s" },
-            { request_date: `${todayIso}T04:00:00`, meter_number: "4100456", status: "Available", duration: "2s" },
-            { request_date: `${todayIso}T01:00:00`, meter_number: "4100456", status: "Available", duration: "1s" },
-          ],
-        }),
-        "sensor.jps_grid_outages_active_outages": {
-          entity_id: "sensor.jps_grid_outages_active_outages",
-          state: "0",
-          last_updated: `${todayIso}T12:00:00Z`,
-          attributes: {},
-        },
-        "sensor.jps_grid_outages_customers_affected": {
-          entity_id: "sensor.jps_grid_outages_customers_affected",
-          state: "0",
-          last_updated: `${todayIso}T12:00:00Z`,
-          attributes: {},
-        },
-        "sensor.jps_notifications_unread_notifications": {
-          entity_id: "sensor.jps_notifications_unread_notifications",
-          state: "2",
-          last_updated: `${todayIso}T12:00:00Z`,
-          attributes: {
-            notifications: [
-              {
-                title: "New Bill Available",
-                message: "A new bill is now available for account 100001-200001.",
-                dateSent: `${todayIso}T08:12:00`,
-                state: "Unread",
-              },
-              {
-                title: "Meter Status Result Available",
-                message: "Results are now available for account 100002-200002.",
-                dateSent: `${todayIso}T10:40:00`,
-                state: "Unread",
-              },
-              {
-                title: "Payment Applied",
-                message: "Payment for account #100001-200001 applied successfully.",
-                dateSent: `${todayIso}T06:00:00`,
-                state: "Read",
-              },
-            ],
-          },
-        },
-      };
+    const hourlyMain = [
+      0.18, 0.16, 0.21, 0.42, 0.78, 1.12, 0.94, 0.65,
+      0.48, 0.52, 0.61, 0.55, 0.44, 0.39, 0.47, 0.58,
+      0, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    const hourlyGuest = [
+      0.09, 0.08, 0.51, 0.78, 0.42, 0.29, 0.24, 0.31,
+      0.19, 0.15, 0.22, 0.18, 0.16, 0.14, 0.17, 0.20,
+      0, 0, 0, 0, 0, 0, 0, 0,
+    ];
 
-      const panel = document.getElementById("panel");
-      panel.hass = {
-        states,
-        callService: async () => {},
-        callWS: async () => ({ response: { usage: [] } }),
-      };
+    const makeAccountStates = (prefix, acctNum, meterNum, title, cfg) => ({
+      [`sensor.${prefix}_service_status`]: {
+        entity_id: `sensor.${prefix}_service_status`,
+        state: "Connected",
+        last_updated: `${todayIso}T12:00:00Z`,
+        attributes: {
+          friendly_name: `${title} Service Status`,
+          account_number: acctNum,
+          meter_number: meterNum,
+        },
+      },
+      [`sensor.${prefix}_meter_status`]: {
+        entity_id: `sensor.${prefix}_meter_status`,
+        state: cfg.meterStatus,
+        last_updated: `${todayIso}T12:00:00Z`,
+        attributes: {
+          account_number: acctNum,
+          meter_number: meterNum,
+          status_history: cfg.checks,
+        },
+      },
+      [`sensor.${prefix}_balance_outstanding`]: {
+        entity_id: `sensor.${prefix}_balance_outstanding`,
+        state: String(cfg.balance),
+        last_updated: `${todayIso}T12:00:00Z`,
+        attributes: {},
+      },
+      [`sensor.${prefix}_bill_due_date`]: {
+        entity_id: `sensor.${prefix}_bill_due_date`,
+        state: cfg.dueDate,
+        last_updated: `${todayIso}T12:00:00Z`,
+        attributes: {},
+      },
+      [`sensor.${prefix}_current_period_usage`]: {
+        entity_id: `sensor.${prefix}_current_period_usage`,
+        state: String(cfg.cycleKwh),
+        last_updated: `${todayIso}T12:00:00Z`,
+        attributes: {},
+      },
+      [`sensor.${prefix}_current_period_charges`]: {
+        entity_id: `sensor.${prefix}_current_period_charges`,
+        state: String(cfg.cycleCharges),
+        last_updated: `${todayIso}T12:00:00Z`,
+        attributes: {},
+      },
+      [`sensor.${prefix}_projected_bill`]: {
+        entity_id: `sensor.${prefix}_projected_bill`,
+        state: String(cfg.projected),
+        last_updated: `${todayIso}T12:00:00Z`,
+        attributes: {},
+      },
+      [`sensor.${prefix}_monthly_budget`]: {
+        entity_id: `sensor.${prefix}_monthly_budget`,
+        state: String(cfg.budget),
+        last_updated: `${todayIso}T12:00:00Z`,
+        attributes: {},
+      },
+      [`sensor.${prefix}_latest_hourly_usage`]: {
+        entity_id: `sensor.${prefix}_latest_hourly_usage`,
+        state: String(cfg.hourly[5]),
+        last_updated: `${todayIso}T12:00:00Z`,
+        attributes: {
+          hourly_history: makeHourly(cfg.hourly),
+        },
+      },
+      [`sensor.${prefix}_daily_usage`]: {
+        entity_id: `sensor.${prefix}_daily_usage`,
+        state: String(cfg.hourly.reduce((a, b) => a + b, 0).toFixed(2)),
+        last_updated: `${todayIso}T12:00:00Z`,
+        attributes: { daily_history: [] },
+      },
+      [`sensor.${prefix}_last_billed_usage`]: {
+        entity_id: `sensor.${prefix}_last_billed_usage`,
+        state: "412.50",
+        last_updated: `${todayIso}T12:00:00Z`,
+        attributes: { monthly_history: [] },
+      },
+      [`sensor.${prefix}_latest_bill_pdf`]: {
+        entity_id: `sensor.${prefix}_latest_bill_pdf`,
+        state: "#demo-pdf",
+        last_updated: `${todayIso}T12:00:00Z`,
+        attributes: { bills: makeBills(12) },
+      },
+      [`binary_sensor.${prefix}_in_outage`]: {
+        entity_id: `binary_sensor.${prefix}_in_outage`,
+        state: "off",
+        last_updated: `${todayIso}T12:00:00Z`,
+        attributes: {},
+      },
+      [`button.${prefix}_check_meter_status`]: {
+        entity_id: `button.${prefix}_check_meter_status`,
+        state: "unknown",
+        last_updated: `${todayIso}T12:00:00Z`,
+        attributes: {},
+      },
+    });
+
+    const states = {
+      ...makeAccountStates("jps_account_100001_200001", "100001-200001", "4100123", "Main Residence", {
+        meterStatus: "Available",
+        balance: 28450.0,
+        dueDate: isoDate(due1),
+        cycleKwh: 198.4,
+        cycleCharges: 13491.2,
+        projected: 27850.0,
+        budget: 30000,
+        hourly: hourlyMain,
+        checks: [
+          { request_date: `${todayIso}T09:15:00`, meter_number: "4100123", status: "Available", duration: "2s" },
+          { request_date: `${todayIso}T06:00:00`, meter_number: "4100123", status: "Available", duration: "1s" },
+          { request_date: `${todayIso}T03:00:00`, meter_number: "4100123", status: "Available", duration: "3s" },
+          { request_date: `${todayIso}T00:10:00`, meter_number: "4100123", status: "Available", duration: "2s" },
+          { request_date: `${todayIso}T00:01:00`, meter_number: "4100123", status: "Available", duration: "1s" },
+        ],
+      }),
+      ...makeAccountStates("jps_account_100002_200002", "100002-200002", "4100456", "Guest Cottage", {
+        meterStatus: "Unreachable",
+        balance: 11820.5,
+        dueDate: isoDate(due2),
+        cycleKwh: 82.5,
+        cycleCharges: 5610.0,
+        projected: 11220.0,
+        budget: 12000,
+        hourly: hourlyGuest,
+        checks: [
+          { request_date: `${todayIso}T10:30:00`, meter_number: "4100456", status: "Unreachable", duration: "10m 12s" },
+          { request_date: `${todayIso}T07:15:00`, meter_number: "4100456", status: "Unreachable", duration: "10m 05s" },
+          { request_date: `${todayIso}T04:00:00`, meter_number: "4100456", status: "Available", duration: "2s" },
+          { request_date: `${todayIso}T01:00:00`, meter_number: "4100456", status: "Available", duration: "1s" },
+        ],
+      }),
+      "sensor.jps_grid_outages_active_outages": {
+        entity_id: "sensor.jps_grid_outages_active_outages",
+        state: "0",
+        last_updated: `${todayIso}T12:00:00Z`,
+        attributes: {},
+      },
+      "sensor.jps_grid_outages_customers_affected": {
+        entity_id: "sensor.jps_grid_outages_customers_affected",
+        state: "0",
+        last_updated: `${todayIso}T12:00:00Z`,
+        attributes: {},
+      },
+      "sensor.jps_notifications_unread_notifications": {
+        entity_id: "sensor.jps_notifications_unread_notifications",
+        state: "2",
+        last_updated: `${todayIso}T12:00:00Z`,
+        attributes: {
+          notifications: [
+            {
+              title: "New Bill Available",
+              message: "A new bill is now available for account 100001-200001.",
+              dateSent: `${todayIso}T08:12:00`,
+              state: "Unread",
+            },
+            {
+              title: "Meter Status Result Available",
+              message: "Results are now available for account 100002-200002.",
+              dateSent: `${todayIso}T10:40:00`,
+              state: "Unread",
+            },
+            {
+              title: "Payment Applied",
+              message: "Payment for account #100001-200001 applied successfully.",
+              dateSent: `${todayIso}T06:00:00`,
+              state: "Read",
+            },
+          ],
+        },
+      },
+    };
+
+    const panel = document.getElementById("panel");
+    panel.hass = {
+      states,
+      callService: async () => { },
+      callWS: async () => ({ response: { usage: [] } }),
+    };
 
       // Replace HA static path logo with relative local path for standalone preview.
       requestAnimationFrame(() => {
@@ -254,27 +258,28 @@
         if (logo) logo.src = "../custom_components/myjps/brand/icon.png";
       });
 
-      const isStaticShot = new URLSearchParams(window.location.search).has("static");
-      if (isStaticShot) {
-        const noAnim = document.createElement("style");
-        noAnim.textContent = "*, *::before, *::after { animation: none !important; transition: none !important; }";
-        requestAnimationFrame(() => {
-          panel.shadowRoot?.appendChild(noAnim.cloneNode(true));
-          panel.shadowRoot?.querySelectorAll("myjps-card").forEach((c) => {
-            c.shadowRoot?.appendChild(noAnim.cloneNode(true));
-          });
-        });
-      }
-
-      // Pre-hover peak bar on Main Residence so screenshot shows the modern tooltip.
+    const isStaticShot = new URLSearchParams(window.location.search).has("static");
+    if (isStaticShot) {
+      const noAnim = document.createElement("style");
+      noAnim.textContent = "*, *::before, *::after { animation: none !important; transition: none !important; }";
       requestAnimationFrame(() => {
-        setTimeout(() => {
-          const card = panel.shadowRoot?.querySelector("myjps-card");
-          const groups = card?.shadowRoot?.querySelectorAll(".bar-group");
-          const peakGroup = groups?.[5];
-          if (peakGroup) peakGroup.dispatchEvent(new MouseEvent("mouseenter"));
-        }, isStaticShot ? 150 : 700);
+        panel.shadowRoot?.appendChild(noAnim.cloneNode(true));
+        panel.shadowRoot?.querySelectorAll("myjps-card").forEach((c) => {
+          c.shadowRoot?.appendChild(noAnim.cloneNode(true));
+        });
       });
-    </script>
-  </body>
+    }
+
+    // Pre-hover peak bar on Main Residence so screenshot shows the modern tooltip.
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        const card = panel.shadowRoot?.querySelector("myjps-card");
+        const groups = card?.shadowRoot?.querySelectorAll(".bar-group");
+        const peakGroup = groups?.[5];
+        if (peakGroup) peakGroup.dispatchEvent(new MouseEvent("mouseenter"));
+      }, isStaticShot ? 150 : 700);
+    });
+  </script>
+</body>
+
 </html>
