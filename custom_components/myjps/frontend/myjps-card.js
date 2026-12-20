@@ -1,0 +1,1037 @@
+/**
+ * MyJPS Dashboard Card for Home Assistant (v1.6.0)
+ *
+ * Self-contained Lovelace custom card (no build step required).
+ * - Instant display for cached sensors, bills, monthly history & meter check timeline.
+ * - Live on-demand fetch via `myjps.get_usage_history` (SupportsResponse.ONLY)
+ *   when switching Hourly / Daily / Weekly / Monthly or changing dates.
+ */
+
+class MyJPSCard extends HTMLElement {
+  setConfig(config) {
+    if (!config || !config.account_prefix) {
+      throw new Error(
+        "Please define 'account_prefix' (e.g. 'sensor.jps_account_100001_200001')"
+      );
+    }
+    this._config = {
+      title: config.title || "MyJPS",
+      default_budget: Number(config.default_budget) > 0 ? Number(config.default_budget) : 10000,
+      show_bills: config.show_bills !== false,
+      ...config,
+    };
+    this._interval = "Hourly";
+    this._date = this._todayIso();
+    this._billsOpen = false;
+    this._checksOpen = false;
+    this._liveSeries = null;
+    this._loading = false;
+    this._checking = false;
+    this._toast = null;
+    this._toastTimer = null;
+    this._error = "";
+    this._lastFetchKey = "";
+    if (!this.shadowRoot) {
+      this.attachShadow({ mode: "open" });
+    }
+  }
+
+  connectedCallback() {
+    if (!this.shadowRoot) {
+      this.attachShadow({ mode: "open" });
+    }
+    if (this._hass) this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    const sig = this._computeSignature();
+    if (sig === this._lastSig) return;
+    this._render(sig);
+  }
+
+  _computeSignature() {
+    if (!this._hass || !this._config) return "";
+    const suffixes = [
+      "service_status",
+      "meter_status",
+      "balance_outstanding",
+      "bill_due_date",
+      "current_period_usage",
+      "current_period_charges",
+      "projected_bill",
+      "monthly_budget",
+      "latest_hourly_usage",
+      "daily_usage",
+      "last_billed_usage",
+      "latest_bill_pdf",
+      "in_outage",
+      "check_meter_status",
+    ];
+    const parts = [
+      this._interval,
+      this._date,
+      this._billsOpen ? "1" : "0",
+      this._checksOpen ? "1" : "0",
+      this._loading ? "1" : "0",
+      this._checking ? "1" : "0",
+      this._toast ? `${this._toast.type}|${this._toast.title}|${this._toast.msg}` : "",
+      this._error,
+      this._lastFetchKey,
+      this._liveSeries ? this._liveSeries.length : "null",
+    ];
+    for (const s of suffixes) {
+      const e = this._entity(s);
+      const extra =
+        s === "meter_status" && e?.attributes
+          ? `|${e.attributes.check_in_progress ? "1" : "0"}|${e.attributes.check_service_status || ""}`
+          : "";
+      parts.push(e ? `${e.state}|${e.last_updated}${extra}` : "-");
+    }
+    return parts.join("::");
+  }
+
+  getCardSize() {
+    return 8;
+  }
+
+  _todayIso() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  _entity(suffix) {
+    const p = this._config.account_prefix;
+    const prefix =
+      p.startsWith("sensor.") ||
+        p.startsWith("binary_sensor.") ||
+        p.startsWith("button.")
+        ? p.split(".").slice(1).join(".")
+        : p;
+    const domain =
+      suffix === "in_outage" || suffix === "over_budget"
+        ? "binary_sensor"
+        : suffix === "check_meter_status"
+          ? "button"
+          : "sensor";
+    return this._hass?.states?.[`${domain}.${prefix}_${suffix}`] || null;
+  }
+
+  _showToast(type, title, msg) {
+    if (this._toastTimer) {
+      clearTimeout(this._toastTimer);
+      this._toastTimer = null;
+    }
+    this._toast = { type, title, msg };
+    this._render();
+    this._toastTimer = setTimeout(() => {
+      this._toast = null;
+      this._render();
+    }, 8000);
+  }
+
+  _dismissToast() {
+    if (this._toastTimer) {
+      clearTimeout(this._toastTimer);
+      this._toastTimer = null;
+    }
+    this._toast = null;
+    this._render();
+  }
+
+  _openMoreInfo(entityId) {
+    if (!entityId) return;
+    this.dispatchEvent(
+      new CustomEvent("hass-more-info", {
+        detail: { entityId },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
+  _esc(val) {
+    return String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  _fmtMoney(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return "—";
+    return `JMD ${n.toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+  }
+
+  _fmtKwh(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return "—";
+    return `${n.toFixed(2)} kWh`;
+  }
+
+  _fmtDate(iso) {
+    if (!iso) return "—";
+    const d = new Date(`${String(iso).slice(0, 10)}T12:00:00`);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return d.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+  }
+
+  _fmtDateShort(iso) {
+    if (!iso) return "";
+    const d = new Date(`${String(iso).slice(0, 10)}T12:00:00`);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  }
+
+  _fmtDateTime(dtStr) {
+    if (!dtStr) return "—";
+    const norm = String(dtStr).replace(" ", "T");
+    const d = new Date(norm.length === 16 ? `${norm}:00` : norm);
+    if (Number.isNaN(d.getTime())) return String(dtStr);
+    return `${d.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    })} · ${d.toLocaleTimeString("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+    })}`;
+  }
+
+  _fmtHour(h) {
+    const ampm = h >= 12 ? "PM" : "AM";
+    const hr = h % 12 || 12;
+    return `${hr} ${ampm}`;
+  }
+
+  _shiftDate(iso, interval, delta) {
+    const d = new Date(`${iso}T12:00:00`);
+    if (interval === "Hourly") d.setDate(d.getDate() + delta);
+    else if (interval === "Daily") d.setDate(d.getDate() + delta * 11);
+    else if (interval === "Weekly") d.setDate(d.getDate() + delta * 56);
+    else d.setFullYear(d.getFullYear() + delta);
+    return d.toISOString().slice(0, 10);
+  }
+
+  _dateRangeFor(interval, dateIso) {
+    const end = new Date(`${dateIso}T12:00:00`);
+    const start = new Date(end);
+    if (interval === "Hourly") {
+      return [dateIso, dateIso];
+    }
+    if (interval === "Daily") {
+      start.setDate(start.getDate() - 10);
+      return [start.toISOString().slice(0, 10), dateIso];
+    }
+    if (interval === "Weekly") {
+      start.setDate(start.getDate() - 56);
+      return [start.toISOString().slice(0, 10), dateIso];
+    }
+    const yr = dateIso.slice(0, 4);
+    return [`${yr}-01-01`, `${yr}-12-31`];
+  }
+
+  _dateLabel() {
+    if (this._interval === "Monthly") return this._date.slice(0, 4);
+    if (this._interval === "Daily") return `Thru ${this._fmtDateShort(this._date)}`;
+    return this._fmtDate(this._date);
+  }
+
+  async _fetchLiveSeries(accountNumber) {
+    if (!accountNumber || !this._hass) return;
+    const [startDate, endDate] = this._dateRangeFor(this._interval, this._date);
+    const key = `${accountNumber}|${this._interval}|${startDate}|${endDate}`;
+    if (key === this._lastFetchKey && this._liveSeries) return;
+
+    this._lastFetchKey = key;
+    this._loading = true;
+    this._error = "";
+    this._render();
+
+    try {
+      const resp = await this._hass.callWS({
+        type: "call_service",
+        domain: "myjps",
+        service: "get_usage_history",
+        service_data: {
+          account_number: accountNumber,
+          interval_type: this._interval,
+          start_date: startDate,
+          end_date: endDate,
+        },
+        return_response: true,
+      });
+      const usage = resp?.response?.usage || resp?.usage || [];
+      this._liveSeries = this._normalizeSeries(usage, this._interval, this._date);
+    } catch (err) {
+      this._error = "Could not load selected period";
+      this._liveSeries = null;
+    } finally {
+      this._loading = false;
+      this._render();
+    }
+  }
+
+  _normalizeSeries(items, interval, dateIso) {
+    if (interval === "Hourly") {
+      const byHour = {};
+      (items || []).forEach((i) => {
+        const rd = i.readDate || "";
+        if (rd.slice(0, 10) === dateIso) {
+          byHour[Number(rd.slice(11, 13))] = Number(i.usageValue || 0);
+        }
+      });
+      return Array.from({ length: 24 }, (_, h) => ({
+        label: `${this._fmtDate(dateIso)} · ${this._fmtHour(h)}`,
+        short: this._fmtHour(h),
+        val: byHour[h] || 0,
+      }));
+    }
+    if (interval === "Daily") {
+      return (items || []).map((i) => {
+        const d = (i.readDate || "").slice(0, 10);
+        return {
+          label: this._fmtDate(d),
+          short: this._fmtDateShort(d),
+          val: Number(i.usageValue || 0),
+        };
+      });
+    }
+    if (interval === "Weekly") {
+      return (items || []).map((i) => {
+        const d = (i.readDate || "").slice(0, 10);
+        return {
+          label: `Wk ${this._fmtDateShort(d)}`,
+          short: this._fmtDateShort(d),
+          val: Number(i.usageValue || 0),
+        };
+      });
+    }
+    return (items || []).map((i) => {
+      const raw = i.readDate || i.intervalStartTime || "";
+      const d = new Date(`${raw.slice(0, 10)}T12:00:00`);
+      const m = Number.isNaN(d.getTime())
+        ? raw.slice(0, 7)
+        : d.toLocaleDateString("en-US", { month: "short" });
+      return {
+        label: `${m} ${raw.slice(0, 4)}`,
+        short: m,
+        val: Number(i.usageValue ?? i.usage ?? 0),
+      };
+    });
+  }
+
+  _cachedSeries(hourlyEntity, dailyEntity, lastBilledEntity) {
+    if (this._interval === "Monthly") {
+      const yr = this._date.slice(0, 4);
+      const all = lastBilledEntity?.attributes?.monthly_history || [];
+      const filtered = all.filter((i) =>
+        (i.intervalStartTime || "").startsWith(yr)
+      );
+      return this._normalizeSeries(filtered.length ? filtered : all.slice(-12), "Monthly", this._date);
+    }
+    if (this._interval === "Daily") {
+      const hist = dailyEntity?.attributes?.daily_history || [];
+      return this._normalizeSeries(hist, "Daily", this._date);
+    }
+    const hist = hourlyEntity?.attributes?.hourly_history || [];
+    return this._normalizeSeries(hist, "Hourly", this._date);
+  }
+
+  _buildChartSvg(series) {
+    if (this._loading) {
+      const heights = [38, 62, 48, 82, 70, 92, 54, 66, 44, 58, 76, 42, 32, 24, 18, 12];
+      return `
+        <div class="chart-skeleton" aria-label="Loading usage data">
+          ${heights
+          .map(
+            (pct, i) =>
+              `<span class="skel-bar" style="height:${pct}%;animation-delay:${(i * 45).toFixed(0)}ms"></span>`
+          )
+          .join("")}
+        </div>
+        <div class="chart-axis">
+          <span class="skel-line" style="width:40px"></span>
+          <span class="skel-line" style="width:40px"></span>
+          <span class="skel-line" style="width:40px"></span>
+        </div>
+      `;
+    }
+    if (!series || !series.length) {
+      return `<div class="muted" style="padding:48px 0;text-align:center;">${this._error || "No readings for this period"}</div>`;
+    }
+    const w = 420;
+    const h = 132;
+    const padTop = 10;
+    const padBot = 4;
+    const max = Math.max(...series.map((s) => s.val), 0.05);
+    const gap = series.length > 16 ? 3 : 6;
+    const bw = Math.max(4, (w - gap * (series.length - 1)) / series.length);
+    const gid = `myjpsGrad_${Math.random().toString(36).slice(2, 7)}`;
+
+    const gridLines = [0.25, 0.5, 0.75, 1]
+      .map((f) => {
+        const gy = h - f * (h - padTop - padBot);
+        return `<line x1="0" y1="${gy.toFixed(1)}" x2="${w}" y2="${gy.toFixed(1)}" stroke="var(--divider-color, rgba(148,163,184,0.18))" stroke-dasharray="3 4" />`;
+      })
+      .join("");
+
+    const bars = series
+      .map((s, idx) => {
+        const effectiveVal = s.val >= 0.005 ? s.val : 0;
+        const bh = effectiveVal > 0 ? Math.max(6, (effectiveVal / max) * (h - padTop - padBot)) : 3;
+        const x = idx * (bw + gap);
+        const y = h - bh;
+        const hitW = bw + gap;
+        const hitX = Math.max(0, x - gap / 2);
+        const fill = effectiveVal > 0 ? `url(#${gid})` : "rgba(148,163,184,0.22)";
+        const valText = s.val > 0 && s.val < 0.005 ? `${s.val.toFixed(4)} kWh` : `${s.val.toFixed(2)} kWh`;
+        const delay = Math.min(idx * 22, 480);
+        return `<g class="bar-group" data-label="${s.label.replace(/"/g, "&quot;")}" data-val="${valText}" data-x="${(((x + bw / 2) / w) * 100).toFixed(2)}">
+          <rect class="bar-hit" x="${hitX.toFixed(1)}" y="0" width="${hitW.toFixed(1)}" height="${h}" fill="transparent" />
+          <rect class="bar-rect ${effectiveVal > 0 ? "bar-anim" : ""}" style="animation-delay:${delay}ms" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${fill}" />
+        </g>`;
+      })
+      .join("");
+
+    return `
+      <div class="chart-tooltip" id="chartTooltip" hidden>
+        <div class="tt-label"><span class="tt-dot"></span><span id="ttLabelText"></span></div>
+        <div class="tt-val" id="ttValText"></div>
+      </div>
+      <svg class="chart-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#3cd2a5" />
+            <stop offset="100%" stop-color="#4e9cff" />
+          </linearGradient>
+        </defs>
+        ${gridLines}
+        ${bars}
+      </svg>
+      <div class="chart-axis">
+        <span>${series[0]?.short || ""}</span>
+        <span>${series[Math.floor(series.length / 2)]?.short || ""}</span>
+        <span>${series[series.length - 1]?.short || ""}</span>
+      </div>
+    `;
+  }
+
+  _render(sig) {
+    if (!this.shadowRoot || !this._hass || !this._config) return;
+    const prevTimelineScroll = this.shadowRoot.querySelector(".timeline")?.scrollTop || 0;
+    const prevBillsScroll = this.shadowRoot.querySelector(".bills")?.scrollTop || 0;
+    this._lastSig = sig !== undefined ? sig : this._computeSignature();
+
+    const service = this._entity("service_status");
+    const meter = this._entity("meter_status");
+    const balance = this._entity("balance_outstanding");
+    const dueDate = this._entity("bill_due_date");
+    const curUsage = this._entity("current_period_usage");
+    const curCharges = this._entity("current_period_charges");
+    const projBill = this._entity("projected_bill");
+    const budget = this._entity("monthly_budget");
+    const hourly = this._entity("latest_hourly_usage");
+    const daily = this._entity("daily_usage");
+    const lastBilled = this._entity("last_billed_usage");
+    const pdf = this._entity("latest_bill_pdf");
+    const inOutage = this._entity("in_outage");
+    const checkBtn = this._entity("check_meter_status");
+
+    const svcState = service?.state || "—";
+    const meterState = meter?.state || "—";
+    const meterOk = meterState.toLowerCase() === "available";
+    const outageOn = inOutage?.state === "on";
+    const meterNum = service?.attributes?.meter_number || meter?.attributes?.meter_number || "";
+    const accountNumber =
+      service?.attributes?.account_number ||
+      meter?.attributes?.account_number ||
+      this._config.account_number ||
+      "";
+
+    const curAmt = Number(curCharges?.state || 0);
+    const rawBudget = Number(budget?.state || 0);
+    const hasBudget = rawBudget > 0;
+    const effBudget = hasBudget ? rawBudget : this._config.default_budget;
+    const projAmt = Number(projBill?.state || 0);
+    const pct = effBudget > 0 ? Math.min(100, (curAmt / effBudget) * 100) : 0;
+    const projPct = effBudget > 0 ? Math.min(100, (projAmt / effBudget) * 100) : 0;
+
+    const dueStr = dueDate?.state && dueDate.state !== "unknown" ? dueDate.state : "";
+    const bills = pdf?.attributes?.bills || [];
+    const checks = meter?.attributes?.status_history || [];
+    const latestCheck = checks[0] || null;
+    const checkOk = (latestCheck?.status || meterState).toLowerCase() === "available";
+    const checkInProgress =
+      Boolean(meter?.attributes?.check_in_progress) ||
+      meter?.attributes?.can_perform_check === false ||
+      this._checking;
+    const checkDisabledMsg =
+      meter?.attributes?.check_message ||
+      "A meter status check is already in progress.";
+
+    const series =
+      this._liveSeries || this._cachedSeries(hourly, daily, lastBilled);
+    const total = series.reduce((s, p) => s + p.val, 0);
+    const peak = series.reduce(
+      (best, p) => (p.val > best.val ? p : best),
+      { label: "—", val: 0 }
+    );
+
+    const dots = [...checks]
+      .slice(0, 6)
+      .reverse()
+      .map(
+        (c) =>
+          `<span class="spark-dot ${(c.status || "").toLowerCase() === "available" ? "ok" : "warn"}" title="${this._fmtDateTime(c.request_date)} — ${c.status || "—"}${c.duration ? ` (Took ${c.duration})` : ""}"></span>`
+      )
+      .join("");
+
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host { display: block; }
+        @keyframes cardFadeUp {
+          from { opacity: 0; transform: translateY(10px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes barRise {
+          from { transform: scaleY(0); opacity: 0.35; }
+          to { transform: scaleY(1); opacity: 1; }
+        }
+        @keyframes barFillIn {
+          from { transform: scaleX(0); }
+          to { transform: scaleX(1); }
+        }
+        @keyframes shimmer {
+          0% { background-position: -220% 0; }
+          100% { background-position: 220% 0; }
+        }
+        @keyframes statusPulse {
+          0% { box-shadow: 0 0 0 0 rgba(60,210,165,0.45); }
+          70% { box-shadow: 0 0 0 7px rgba(60,210,165,0); }
+          100% { box-shadow: 0 0 0 0 rgba(60,210,165,0); }
+        }
+        @keyframes statusPulseWarn {
+          0% { box-shadow: 0 0 0 0 rgba(255,176,32,0.45); }
+          70% { box-shadow: 0 0 0 7px rgba(255,176,32,0); }
+          100% { box-shadow: 0 0 0 0 rgba(255,176,32,0); }
+        }
+        @keyframes slideDown {
+          from { opacity: 0; transform: translateY(-6px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes tooltipPop {
+          from { opacity: 0; transform: translate(-50%, 5px) scale(0.96); }
+          to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+        }
+        @keyframes spin {
+          to { transform: rotate(360deg); }
+        }
+        ha-card {
+          display: block;
+          padding: 24px 26px;
+          color: var(--primary-text-color);
+          background: var(--ha-card-background, var(--card-background-color, #161d26));
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.16));
+          border-radius: var(--ha-card-border-radius, 18px);
+          overflow: hidden;
+          font-family: var(--paper-font-body1_-_font-family, system-ui, sans-serif);
+          animation: cardFadeUp 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 18px; }
+        .card-title { font-size: 1.28rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.015em; }
+        .card-sub { font-size: 0.84rem; color: var(--secondary-text-color); margin-top: 3px; }
+        .badges { display: flex; gap: 7px; flex-wrap: wrap; justify-content: flex-end; }
+        .badge { font-size: 0.76rem; font-weight: 600; padding: 4px 11px; border-radius: 999px; border: 1px solid transparent; white-space: nowrap; }
+        .badge[data-entity], .clickable-val { cursor: pointer; transition: filter 0.14s ease, opacity 0.14s ease; }
+        .badge[data-entity]:hover, .clickable-val:hover { filter: brightness(1.18); text-decoration: underline; text-decoration-color: rgba(148,163,184,0.45); text-underline-offset: 3px; }
+        .box.clickable-box { cursor: pointer; transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease; }
+        .box.clickable-box:hover { border-color: rgba(78,156,255,0.48); background: rgba(148,163,184,0.12); transform: translateY(-1px); }
+        .box.clickable-box:active { transform: translateY(0) scale(0.99); }
+        .badge.ok { background: rgba(60,210,165,0.14); color: #3cd2a5; border-color: rgba(60,210,165,0.32); }
+        .badge.warn { background: rgba(255,176,32,0.14); color: #ffb020; border-color: rgba(255,176,32,0.32); }
+        .badge.err { background: rgba(239,68,68,0.18); color: #f87171; border-color: rgba(239,68,68,0.4); }
+
+        .money-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 18px; }
+        .box { background: rgba(148,163,184,0.08); border: 1px solid var(--divider-color, rgba(148,163,184,0.16)); border-radius: 14px; padding: 14px 16px; }
+        .lbl { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--secondary-text-color); }
+        .val { font-size: 1.42rem; font-weight: 700; margin-top: 5px; font-variant-numeric: tabular-nums; }
+        .hint { font-size: 0.78rem; color: var(--secondary-text-color); margin-top: 3px; }
+
+        .budget-sec { padding: 16px 0; border-top: 1px solid var(--divider-color, rgba(148,163,184,0.16)); border-bottom: 1px solid var(--divider-color, rgba(148,163,184,0.16)); margin-bottom: 18px; }
+        .row { display: flex; justify-content: space-between; align-items: baseline; font-size: 0.88rem; margin-bottom: 8px; gap: 8px; }
+        .bar-bg { position: relative; height: 11px; border-radius: 999px; background: rgba(148,163,184,0.2); overflow: visible; }
+        .bar-fill {
+          height: 100%; border-radius: 999px;
+          background: linear-gradient(90deg, #4e9cff, #3cd2a5);
+          transform-origin: left center;
+          animation: barFillIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+          transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .bar-fill.over { background: linear-gradient(90deg, #f59e0b, #ef4444); }
+        .marker { position: absolute; top: -4px; bottom: -4px; width: 3px; background: #ffb020; border-radius: 2px; cursor: pointer; transition: left 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+        .stats { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--secondary-text-color); margin-top: 8px; }
+
+        .chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+        .chart-title { font-size: 1.02rem; font-weight: 700; }
+        .chart-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .interval-select {
+          appearance: none; -webkit-appearance: none;
+          background: rgba(148,163,184,0.12) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238b9bb0' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") no-repeat right 10px center;
+          color: var(--primary-text-color);
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.2));
+          border-radius: 999px; padding: 7px 28px 7px 13px;
+          font-size: 0.82rem; font-weight: 600; cursor: pointer; outline: none;
+          transition: background-color 0.15s ease, border-color 0.15s ease;
+        }
+        .interval-select:hover { border-color: rgba(78,156,255,0.45); }
+        .date-pill {
+          display: inline-flex; align-items: center; gap: 2px;
+          background: rgba(148,163,184,0.12);
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.2));
+          border-radius: 999px; padding: 3px 6px;
+        }
+        .nav-btn {
+          background: transparent; border: none; color: var(--secondary-text-color);
+          width: 26px; height: 26px; border-radius: 50%; cursor: pointer;
+          font-size: 1.05rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; padding: 0;
+          transition: background 0.14s ease, color 0.14s ease, transform 0.1s ease;
+        }
+        .nav-btn:hover { background: rgba(148,163,184,0.2); color: var(--primary-text-color); }
+        .nav-btn:active { transform: scale(0.9); }
+        .date-trigger {
+          position: relative; display: inline-flex; align-items: center; gap: 6px;
+          color: var(--primary-text-color); font-size: 0.82rem; font-weight: 600;
+          padding: 4px 8px; border-radius: 6px; cursor: pointer; font-variant-numeric: tabular-nums;
+        }
+        .date-trigger svg { width: 14px; height: 14px; stroke: var(--secondary-text-color); }
+        .hidden-picker { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: none; }
+
+        .chart-kpis { display: flex; gap: 16px; flex-wrap: wrap; font-size: 0.8rem; color: var(--secondary-text-color); margin-bottom: 10px; align-items: center; }
+        .chart-kpis strong { color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
+        .chart-box { position: relative; background: rgba(148,163,184,0.06); border: 1px solid var(--divider-color, rgba(148,163,184,0.16)); border-radius: 14px; padding: 16px 14px 10px; }
+        .chart-svg { width: 100%; height: 210px; display: block; overflow: visible; }
+        .bar-group { cursor: pointer; }
+        .bar-rect {
+          transform-box: fill-box;
+          transform-origin: center bottom;
+          transition: opacity 0.16s ease, filter 0.16s ease;
+        }
+        .bar-rect.bar-anim {
+          animation: barRise 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .bar-group:hover .bar-rect { opacity: 0.94; filter: brightness(1.18); }
+
+        .chart-skeleton {
+          height: 210px;
+          display: flex; align-items: flex-end; gap: 6px;
+          padding: 10px 2px 0;
+        }
+        .skel-bar {
+          flex: 1; border-radius: 4px 4px 2px 2px;
+          background: linear-gradient(90deg, rgba(148,163,184,0.1) 25%, rgba(148,163,184,0.24) 50%, rgba(148,163,184,0.1) 75%);
+          background-size: 220% 100%;
+          animation: shimmer 1.35s ease-in-out infinite;
+        }
+        .skel-line {
+          display: inline-block; height: 10px; border-radius: 999px;
+          background: linear-gradient(90deg, rgba(148,163,184,0.1) 25%, rgba(148,163,184,0.24) 50%, rgba(148,163,184,0.1) 75%);
+          background-size: 220% 100%;
+          animation: shimmer 1.35s ease-in-out infinite;
+        }
+
+        .chart-tooltip {
+          position: absolute; top: 10px; left: 50%; transform: translate(-50%, 0);
+          pointer-events: none; z-index: 5;
+          background: rgba(15, 23, 34, 0.94);
+          backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+          border: 1px solid rgba(60, 210, 165, 0.38);
+          border-radius: 10px; padding: 8px 12px;
+          box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+          white-space: nowrap;
+          animation: tooltipPop 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .chart-tooltip[hidden] { display: none; }
+        .tt-label { display: flex; align-items: center; gap: 6px; font-size: 0.72rem; color: #94a3b8; }
+        .tt-dot { width: 6px; height: 6px; border-radius: 50%; background: #3cd2a5; box-shadow: 0 0 6px rgba(60,210,165,0.75); }
+        .tt-val { font-size: 0.92rem; font-weight: 700; color: #f1f5f9; margin-top: 2px; font-variant-numeric: tabular-nums; }
+        .chart-axis { display: flex; justify-content: space-between; font-size: 0.74rem; color: var(--secondary-text-color); margin-top: 8px; font-variant-numeric: tabular-nums; }
+        .muted { font-size: 0.82rem; color: var(--secondary-text-color); }
+
+        .health-strip {
+          margin-top: 18px; background: rgba(148,163,184,0.06);
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.16));
+          border-radius: 14px; padding: 13px 16px; cursor: pointer;
+          transition: border-color 0.16s ease, background 0.16s ease;
+        }
+        .health-strip:hover { border-color: rgba(148,163,184,0.34); background: rgba(148,163,184,0.09); }
+        .health-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+        .health-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+        .status-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+        .status-dot.ok { background: #3cd2a5; animation: statusPulse 2.4s ease-out infinite; }
+        .status-dot.warn { background: #ffb020; animation: statusPulseWarn 2.4s ease-out infinite; }
+        .health-title { font-size: 0.86rem; font-weight: 600; }
+        .health-sub { font-size: 0.76rem; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
+        .spark-dots { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+        .spark-dot { width: 8px; height: 8px; border-radius: 2px; transition: transform 0.14s ease; }
+        .spark-dot:hover { transform: scale(1.25); }
+        .spark-dot.ok { background: #3cd2a5; }
+        .spark-dot.warn { background: #ffb020; }
+        .chev { color: var(--secondary-text-color); font-size: 0.85rem; margin-left: 4px; transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
+        .chev.open { transform: rotate(180deg); }
+
+        .timeline {
+          margin-top: 12px; padding-top: 12px;
+          border-top: 1px solid var(--divider-color, rgba(148,163,184,0.16));
+          max-height: 210px; overflow-y: auto;
+          animation: slideDown 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .tl-item { display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; align-items: start; padding: 7px 0; position: relative; }
+        .tl-rail { display: flex; flex-direction: column; align-items: center; height: 100%; position: relative; }
+        .tl-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 4px; z-index: 1; }
+        .tl-dot.ok { background: #3cd2a5; }
+        .tl-dot.warn { background: #ffb020; }
+        .tl-line { position: absolute; top: 14px; bottom: -10px; width: 1.5px; background: var(--divider-color, rgba(148,163,184,0.25)); }
+        .tl-item:last-child .tl-line { display: none; }
+        .tl-date { font-size: 0.8rem; font-weight: 600; }
+        .tl-meta { font-size: 0.72rem; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
+
+        .actions { display: flex; gap: 12px; margin-top: 18px; }
+        button.act {
+          flex: 1; background: rgba(78,156,255,0.14); color: var(--primary-text-color);
+          border: 1px solid rgba(78,156,255,0.4); border-radius: 12px;
+          padding: 12px 16px; font-size: 0.88rem; font-weight: 600; cursor: pointer;
+          display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+          transition: background 0.16s ease, border-color 0.16s ease, transform 0.1s ease;
+        }
+        button.act:hover { background: rgba(78,156,255,0.24); }
+        button.act:active { transform: scale(0.98); }
+        button.act:disabled {
+          opacity: 0.6; cursor: not-allowed;
+          background: rgba(148,163,184,0.1);
+          border-color: var(--divider-color, rgba(148,163,184,0.22));
+        }
+        button.act:disabled:hover { background: rgba(148,163,184,0.1); }
+        button.act.secondary { background: rgba(148,163,184,0.08); border-color: var(--divider-color, rgba(148,163,184,0.25)); }
+        button.act.secondary:hover { background: rgba(148,163,184,0.16); }
+        .btn-spinner {
+          width: 13px; height: 13px; border-radius: 50%;
+          border: 2px solid rgba(255,255,255,0.25);
+          border-top-color: currentColor;
+          animation: spin 0.75s linear infinite;
+          display: inline-block;
+        }
+
+        .toast {
+          margin-top: 12px; padding: 11px 14px; border-radius: 12px;
+          display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+          font-size: 0.8rem; line-height: 1.4;
+          border: 1px solid rgba(60,210,165,0.35);
+          background: rgba(60,210,165,0.1);
+          animation: slideDown 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .toast.warn {
+          border-color: rgba(255,176,32,0.4);
+          background: rgba(255,176,32,0.12);
+        }
+        .toast-title { font-weight: 700; color: var(--primary-text-color); }
+        .toast-msg { color: var(--secondary-text-color); margin-top: 2px; font-size: 0.76rem; }
+        .toast-close {
+          background: transparent; border: none; color: var(--secondary-text-color);
+          font-size: 1.05rem; line-height: 1; padding: 0 2px; cursor: pointer;
+        }
+        .toast-close:hover { color: var(--primary-text-color); }
+
+        .bills {
+          margin-top: 12px; max-height: 220px; overflow-y: auto;
+          background: rgba(148,163,184,0.06);
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.16));
+          border-radius: 12px; padding: 2px 14px;
+          animation: slideDown 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .bill-row { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; font-size: 0.84rem; border-top: 1px solid var(--divider-color, rgba(148,163,184,0.14)); }
+        .bill-row:first-child { border-top: none; }
+        .bill-links a { color: #4e9cff; text-decoration: none; font-weight: 600; margin-left: 14px; font-size: 0.8rem; cursor: pointer; }
+        .bill-links a:hover { text-decoration: underline; }
+
+        @media (prefers-reduced-motion: reduce) {
+          *, *::before, *::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
+          }
+        }
+      </style>
+      <ha-card>
+        <div class="header">
+          <div>
+            <div class="card-title">${this._esc(this._config.title)}</div>
+            <div class="card-sub">${meterNum ? `Meter ${this._esc(meterNum)}` : ""}${svcState !== "—" ? ` • ${this._esc(svcState)}` : ""}</div>
+          </div>
+          <div class="badges">
+            ${outageOn ? `<span class="badge err" data-entity="${inOutage?.entity_id || ""}" title="View outage history">In Outage</span>` : `<span class="badge ok" data-entity="${inOutage?.entity_id || ""}" title="View outage history">Power OK</span>`}
+            <span class="badge ${meterOk ? "ok" : "warn"}" data-entity="${meter?.entity_id || ""}" title="View meter status history">${this._esc(meterState)}</span>
+          </div>
+        </div>
+
+        <div class="money-grid">
+          <div class="box clickable-box" data-entity="${balance?.entity_id || ""}" title="View balance history">
+            <div class="lbl">Balance Outstanding</div>
+            <div class="val">${this._fmtMoney(balance?.state)}</div>
+            <div class="hint">${dueStr ? `Due ${this._fmtDate(dueStr)}` : "No due date"}</div>
+          </div>
+          <div class="box clickable-box" data-entity="${curUsage?.entity_id || ""}" title="View cycle usage history">
+            <div class="lbl">Current Cycle</div>
+            <div class="val">${this._fmtKwh(curUsage?.state)}</div>
+            <div class="hint clickable-val" data-entity="${curCharges?.entity_id || ""}" title="View cycle charges history">Est. ${this._fmtMoney(curCharges?.state)} so far</div>
+          </div>
+        </div>
+
+        <div class="budget-sec">
+          <div class="row">
+            <span><strong>Cycle Budget</strong></span>
+            <span class="clickable-val" data-entity="${budget?.entity_id || ""}" title="View budget history">${this._fmtMoney(curAmt)} / ${this._fmtMoney(effBudget)}${hasBudget ? "" : " (default)"}</span>
+          </div>
+          <div class="bar-bg">
+            <div class="bar-fill ${pct >= 100 ? "over" : ""}" style="width:${pct.toFixed(1)}%"></div>
+            ${projPct > 0 ? `<div class="marker clickable-val" data-entity="${projBill?.entity_id || ""}" style="left:${projPct.toFixed(1)}%" title="Projected: ${this._fmtMoney(projAmt)} (click for history)"></div>` : ""}
+          </div>
+          <div class="stats">
+            <span class="clickable-val" data-entity="${projBill?.entity_id || ""}" title="View projected bill history">Projected: <strong>${this._fmtMoney(projAmt)}</strong></span>
+            <span>${pct.toFixed(1)}% of budget</span>
+          </div>
+        </div>
+
+        <div class="chart-head">
+          <span class="chart-title">Usage Profile</span>
+          <div class="chart-controls">
+            <select class="interval-select" id="intervalSel" aria-label="Interval">
+              ${["Hourly", "Daily", "Weekly", "Monthly"]
+        .map((opt) => `<option value="${opt}" ${this._interval === opt ? "selected" : ""}>${opt}</option>`)
+        .join("")}
+            </select>
+            <div class="date-pill">
+              <button class="nav-btn" id="btnPrev" title="Previous">&lsaquo;</button>
+              <div class="date-trigger" title="Pick date">
+                <span>${this._dateLabel()}</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                  <line x1="16" y1="2" x2="16" y2="6"></line>
+                  <line x1="8" y1="2" x2="8" y2="6"></line>
+                  <line x1="3" y1="10" x2="21" y2="10"></line>
+                </svg>
+                <input class="hidden-picker" type="date" id="datePicker" value="${this._date}" />
+              </div>
+              <button class="nav-btn" id="btnNext" title="Next">&rsaquo;</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="chart-kpis">
+          ${this._loading
+        ? `<span class="skel-line" style="width:96px"></span><span class="skel-line" style="width:168px"></span>`
+        : `<span>Total: <strong>${total.toFixed(2)} kWh</strong></span><span>Peak: <strong>${peak.val.toFixed(2)} kWh</strong> (${peak.label})</span>`
+      }
+        </div>
+
+        <div class="chart-box">${this._buildChartSvg(series)}</div>
+
+        <div class="health-strip" id="healthStrip" title="Click to ${this._checksOpen ? "hide" : "view"} check history">
+          <div class="health-top">
+            <div class="health-left">
+              <span class="status-dot ${checkOk ? "ok" : "warn"}"></span>
+              <div>
+                <div class="health-title">Last Check: ${latestCheck?.status || meterState}</div>
+                <div class="health-sub">${latestCheck ? `${this._fmtDateTime(latestCheck.request_date)}${latestCheck.duration ? ` • Took ${latestCheck.duration}` : " • In progress…"}` : "No checks yet"}</div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px">
+              <div class="spark-dots">${dots}</div>
+              <span class="chev ${this._checksOpen ? "open" : ""}">▾</span>
+            </div>
+          </div>
+          ${this._checksOpen && checks.length
+        ? `<div class="timeline">${checks
+          .map(
+            (c) => `
+                <div class="tl-item">
+                  <div class="tl-rail">
+                    <span class="tl-dot ${(c.status || "").toLowerCase() === "available" ? "ok" : "warn"}"></span>
+                    <span class="tl-line"></span>
+                  </div>
+                  <div>
+                    <div class="tl-date">${this._fmtDateTime(c.request_date)}</div>
+                    <div class="tl-meta">Meter ${this._esc(c.meter_number || "—")} • ${c.duration ? `Took ${this._esc(c.duration)}` : "In progress…"}</div>
+                  </div>
+                  <span class="badge ${(c.status || "").toLowerCase() === "available" ? "ok" : "warn"}">${this._esc(c.status || "—")}</span>
+                </div>`
+          )
+          .join("")}</div>`
+        : ""
+      }
+        </div>
+
+        <div class="actions">
+          ${checkBtn ? `<button class="act" id="btnCheck" ${checkInProgress ? `disabled title="${this._esc(checkDisabledMsg)}"` : ""}>${checkInProgress ? `<span class="btn-spinner"></span>` : ""}${this._checking ? "Checking…" : checkInProgress ? "Check In Progress…" : "Check Meter Status"}</button>` : ""}
+          ${this._config.show_bills && bills.length ? `<button class="act secondary" id="btnBills">${this._billsOpen ? "Hide" : "Show"} Bills (${bills.length})</button>` : ""}
+        </div>
+
+        ${this._toast
+        ? `<div class="toast ${this._toast.type === "warn" ? "warn" : ""}" role="status">
+                <div>
+                  <div class="toast-title">${this._esc(this._toast.title)}</div>
+                  ${this._toast.msg ? `<div class="toast-msg">${this._esc(this._toast.msg)}</div>` : ""}
+                </div>
+                <button class="toast-close" id="toastClose" aria-label="Dismiss">&times;</button>
+              </div>`
+        : ""
+      }
+
+        ${this._billsOpen && bills.length
+        ? `<div class="bills">${bills
+          .map(
+            (b) => `
+                <div class="bill-row">
+                  <span>${this._fmtDate(b.billDate)}</span>
+                  <span class="bill-links">
+                    ${b.billPdfURL ? `<a href="${b.billPdfURL}" target="_blank" rel="noopener">PDF</a>` : ""}
+                    ${b.billImageUrl ? `<a href="${b.billImageUrl}" target="_blank" rel="noopener">Image</a>` : ""}
+                  </span>
+                </div>`
+          )
+          .join("")}</div>`
+        : ""
+      }
+      </ha-card>
+    `;
+
+    this.shadowRoot.querySelectorAll("[data-entity]").forEach((el) => {
+      const eid = el.getAttribute("data-entity");
+      if (!eid) return;
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this._openMoreInfo(eid);
+      });
+    });
+
+    const newTl = this.shadowRoot.querySelector(".timeline");
+    if (newTl && prevTimelineScroll) newTl.scrollTop = prevTimelineScroll;
+    const newBills = this.shadowRoot.querySelector(".bills");
+    if (newBills && prevBillsScroll) newBills.scrollTop = prevBillsScroll;
+
+    const tt = this.shadowRoot.getElementById("chartTooltip");
+    const ttLabel = this.shadowRoot.getElementById("ttLabelText");
+    const ttVal = this.shadowRoot.getElementById("ttValText");
+    if (tt && ttLabel && ttVal) {
+      this.shadowRoot.querySelectorAll(".bar-group").forEach((g) => {
+        g.addEventListener("mouseenter", () => {
+          ttLabel.textContent = g.dataset.label || "";
+          ttVal.textContent = g.dataset.val || "";
+          const xPct = Math.min(82, Math.max(18, Number(g.dataset.x || 50)));
+          tt.style.left = `${xPct}%`;
+          tt.hidden = false;
+        });
+        g.addEventListener("mouseleave", () => {
+          tt.hidden = true;
+        });
+      });
+    }
+
+    const sel = this.shadowRoot.getElementById("intervalSel");
+    if (sel) {
+      sel.addEventListener("change", (e) => {
+        this._interval = e.target.value;
+        this._liveSeries = null;
+        this._lastFetchKey = "";
+        this._fetchLiveSeries(accountNumber);
+      });
+    }
+    const prev = this.shadowRoot.getElementById("btnPrev");
+    if (prev) {
+      prev.addEventListener("click", () => {
+        this._date = this._shiftDate(this._date, this._interval, -1);
+        this._fetchLiveSeries(accountNumber);
+      });
+    }
+    const next = this.shadowRoot.getElementById("btnNext");
+    if (next) {
+      next.addEventListener("click", () => {
+        this._date = this._shiftDate(this._date, this._interval, 1);
+        this._fetchLiveSeries(accountNumber);
+      });
+    }
+    const picker = this.shadowRoot.getElementById("datePicker");
+    if (picker) {
+      picker.addEventListener("change", (e) => {
+        if (e.target.value) {
+          this._date = e.target.value;
+          this._fetchLiveSeries(accountNumber);
+        }
+      });
+    }
+    const strip = this.shadowRoot.getElementById("healthStrip");
+    if (strip) {
+      strip.addEventListener("click", () => {
+        this._checksOpen = !this._checksOpen;
+        this._render();
+      });
+    }
+    const toastClose = this.shadowRoot.getElementById("toastClose");
+    if (toastClose) {
+      toastClose.addEventListener("click", () => this._dismissToast());
+    }
+    const btnCheck = this.shadowRoot.getElementById("btnCheck");
+    if (btnCheck && checkBtn && !checkInProgress) {
+      btnCheck.addEventListener("click", async () => {
+        this._checking = true;
+        this._render();
+        try {
+          await this._hass.callService("button", "press", { entity_id: checkBtn.entity_id });
+          this._showToast(
+            "ok",
+            "Meter status check sent",
+            "Once the results are available, a notification will be sent to your device."
+          );
+        } catch (err) {
+          const msg =
+            err?.message ||
+            "A meter status check is already in progress or could not be sent.";
+          this._showToast("warn", "Could not start meter check", msg);
+        } finally {
+          this._checking = false;
+          this._render();
+        }
+      });
+    }
+    const btnBills = this.shadowRoot.getElementById("btnBills");
+    if (btnBills) {
+      btnBills.addEventListener("click", () => {
+        this._billsOpen = !this._billsOpen;
+        this._render();
+      });
+    }
+  }
+}
+
+if (!customElements.get("myjps-card")) {
+  customElements.define("myjps-card", MyJPSCard);
+}
+
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "myjps-card",
+  name: "MyJPS Card",
+  description:
+    "Shows JPS account status, balance, due date, cycle budget, live Hourly/Daily/Weekly/Monthly usage chart, meter check timeline, and bill PDFs.",
+});

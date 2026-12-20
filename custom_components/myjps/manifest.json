@@ -1,0 +1,15 @@
+{
+  "domain": "myjps",
+  "name": "MyJPS",
+  "codeowners": [
+    "@poyser"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/Poyser1911x/ha-myjps",
+  "issue_tracker": "https://github.com/Poyser1911x/ha-myjps/issues",
+  "iot_class": "cloud_polling",
+  "requirements": [
+    "cryptography>=41.0.0"
+  ],
+  "version": "1.6.1"
+}

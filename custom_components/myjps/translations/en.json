@@ -1,0 +1,39 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to MyJPS",
+        "description": "Sign in with your MyJPS account.",
+        "data": {
+          "email": "Email or Phone",
+          "password": "Password",
+          "enable_outages": "Include public JPS live outages",
+          "show_in_sidebar": "Show MyJPS dashboard in sidebar",
+          "scan_interval": "Poll interval (minutes)"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid email/password or encryption key/IV.",
+      "cannot_connect": "Unable to reach uapi.myjps.net.",
+      "missing_crypto_config": "Encryption key and IV are required.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "This MyJPS account is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Configure MyJPS",
+        "description": "Update polling and outage settings.",
+        "data": {
+          "enable_outages": "Include public JPS live outages",
+          "show_in_sidebar": "Show MyJPS dashboard in sidebar",
+          "scan_interval": "Poll interval (minutes)"
+        }
+      }
+    }
+  }
+}
