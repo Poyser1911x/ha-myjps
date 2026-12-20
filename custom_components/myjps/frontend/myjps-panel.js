@@ -1,17 +1,17 @@
 /**
- * Built-in MyJPS Sidebar Panel for Home Assistant (v2.3.14)
+ * Built-in MyJPS Sidebar Panel for Home Assistant (v2.3.15)
  *
  * Automatically discovers every MyJPS account from `hass.states` and renders
  * a responsive dashboard grid of <myjps-card> components with the official
  * JPS default theme plus curated color schemes in a hover-friendly `>` menu.
  */
 
-import "./myjps-card.js?v=2.3.14";
+import "./myjps-card.js?v=2.3.15";
 
 const THEME_GROUPS = [
   {
     id: "jps-official",
-    label: "JPS",
+    label: "Default",
     themes: ["jps", "jpsDark"],
   },
   {
@@ -395,6 +395,7 @@ class MyJPSPanel extends HTMLElement {
           box-shadow: 0 18px 42px rgba(0, 0, 0, 0.35);
           animation: modalPop 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
         }
+        .theme-menu.flip-right { right: auto; left: 0; }
         .theme-menu[hidden] { display: none; }
         .theme-menu-head {
           padding: 6px 10px 8px; font-size: 0.7rem; font-weight: 700;
@@ -422,6 +423,10 @@ class MyJPSPanel extends HTMLElement {
           background: transparent;
           z-index: 60;
         }
+        .submenu.flip-right { right: auto; left: 100%; padding-right: 0; padding-left: 10px; }
+        .submenu.inline-sub { position: static; width: 100%; padding: 0; margin-top: 6px; }
+        .submenu.inline-sub .submenu-inner { width: 100%; box-shadow: none; }
+        .group-row.has-inline-sub { flex-wrap: wrap; }
         .submenu-inner {
           width: 214px; padding: 6px;
           background: var(--card-background-color, #161d26);
@@ -431,8 +436,8 @@ class MyJPSPanel extends HTMLElement {
           animation: modalPop 0.14s cubic-bezier(0.22, 1, 0.36, 1) both;
         }
         .group-row:hover > .submenu, .group-row.open > .submenu { display: block; }
-        @media (max-width: 640px) {
-          .submenu { position: static; width: 100%; padding-right: 0; margin-top: 6px; }
+        @media (max-width: 768px) {
+          .submenu { position: static; width: 100%; padding: 0; margin-top: 6px; }
           .submenu-inner { width: 100%; box-shadow: none; }
           .group-row { flex-wrap: wrap; }
         }
@@ -556,7 +561,7 @@ class MyJPSPanel extends HTMLElement {
           <button class="menu-btn" id="btnMenu" aria-label="Open menu" title="Toggle sidebar">
             ${this._icon("menu", 20)}
           </button>
-          <img class="brand-logo" src="/myjps_static/icon.png?v=2.3.14" alt="MyJPS" />
+          <img class="brand-logo" src="/myjps_static/icon.png?v=2.3.15" alt="MyJPS" />
           <div>
             <h1>MyJPS Energy Dashboard</h1>
             <div class="sub">Auto-discovered accounts, live usage, billing &amp; meter checks</div>
@@ -631,18 +636,52 @@ class MyJPSPanel extends HTMLElement {
     const btnTheme = this.shadowRoot.getElementById("btnTheme");
     const themeMenu = this.shadowRoot.getElementById("themeMenu");
     if (btnTheme && themeMenu) {
+      const positionThemeMenu = () => {
+        themeMenu.classList.remove("flip-right");
+        const btnRect = btnTheme.getBoundingClientRect();
+        if (btnRect.right < 236 && window.innerWidth - btnRect.left > btnRect.right) {
+          themeMenu.classList.add("flip-right");
+        }
+      };
+      const positionSubmenu = (row) => {
+        const sub = row.querySelector(".submenu");
+        if (!sub) return;
+        sub.classList.remove("flip-right", "inline-sub");
+        row.classList.remove("has-inline-sub");
+        if (window.innerWidth <= 768) {
+          sub.classList.add("inline-sub");
+          row.classList.add("has-inline-sub");
+          return;
+        }
+        const rect = row.getBoundingClientRect();
+        const spaceLeft = rect.left;
+        const spaceRight = window.innerWidth - rect.right;
+        if (spaceLeft < 228 && spaceRight >= 228) {
+          sub.classList.add("flip-right");
+        } else if (spaceLeft < 228 && spaceRight < 228) {
+          sub.classList.add("inline-sub");
+          row.classList.add("has-inline-sub");
+        }
+      };
       btnTheme.addEventListener("click", (e) => {
         e.stopPropagation();
         this._themeMenuOpen = !this._themeMenuOpen;
         themeMenu.hidden = !this._themeMenuOpen;
+        if (this._themeMenuOpen) {
+          positionThemeMenu();
+        }
       });
       themeMenu.querySelectorAll(".group-row").forEach((row) => {
+        row.addEventListener("mouseenter", () => positionSubmenu(row));
         row.addEventListener("click", (e) => {
           if (e.target.closest(".theme-opt")) return;
           e.stopPropagation();
           const wasOpen = row.classList.contains("open");
           themeMenu.querySelectorAll(".group-row").forEach((r) => r.classList.remove("open"));
-          if (!wasOpen) row.classList.add("open");
+          if (!wasOpen) {
+            row.classList.add("open");
+            positionSubmenu(row);
+          }
         });
       });
       themeMenu.querySelectorAll(".theme-opt").forEach((opt) => {
