@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v1.9.4)
+ * MyJPS Dashboard Card for Home Assistant (v1.9.5)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -208,6 +208,17 @@ class MyJPSCard extends HTMLElement {
     if (!this._billModal) return "";
     const { date, pdfUrl, imageUrl, mode } = this._billModal;
     const activeUrl = mode === "pdf" ? pdfUrl : imageUrl;
+    const proxyUrl = pdfUrl ? `/api/myjps/bill_pdf?url=${encodeURIComponent(pdfUrl)}` : "";
+    const cs = getComputedStyle(this);
+    const q = new URLSearchParams({
+      url: proxyUrl,
+      bg: cs.getPropertyValue("--primary-background-color").trim() || "#0d1117",
+      bar: cs.getPropertyValue("--app-header-background-color").trim() || "#161b22",
+      text: cs.getPropertyValue("--primary-text-color").trim() || "#e6edf3",
+      muted: cs.getPropertyValue("--secondary-text-color").trim() || "#8b9bb0",
+      accent: cs.getPropertyValue("--mj-accent-1").trim() || "#3cd2a5",
+    });
+    const viewerUrl = `/myjps_static/pdf-viewer.html?v=1.9.5&${q.toString()}`;
     return `
       <div class="detail-backdrop" id="billBackdrop">
         <div class="detail-modal bill-viewer-modal" role="dialog" aria-label="Bill Quick View">
@@ -226,7 +237,7 @@ class MyJPSCard extends HTMLElement {
           <div class="bill-viewer-body">
             ${
               mode === "pdf" && pdfUrl
-                ? `<iframe class="bill-iframe" src="/api/myjps/bill_pdf?url=${encodeURIComponent(pdfUrl)}#view=FitH" title="Bill PDF ${this._esc(date)}"></iframe>`
+                ? `<iframe class="bill-iframe" src="${this._esc(viewerUrl)}" title="Bill PDF ${this._esc(date)}"></iframe>`
                 : imageUrl
                 ? `<img class="bill-img" src="${this._esc(imageUrl)}" alt="Bill Image ${this._esc(date)}" />`
                 : `<div class="muted" style="padding:36px;text-align:center;">No preview available for this bill.</div>`

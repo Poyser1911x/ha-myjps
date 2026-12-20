@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MyJPS Bill Viewer</title>
+    <style>
+      :root {
+        --bg: #0d1117;
+        --bar: #161b22;
+        --card: #161d26;
+        --text: #e6edf3;
+        --muted: #8b9bb0;
+        --border: rgba(148, 163, 184, 0.18);
+        --accent: #3cd2a5;
+        --accent2: #4e9cff;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0; padding: 0; height: 100%;
+        background: var(--bg); color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        overflow: hidden;
+      }
+      .shell { display: flex; flex-direction: column; height: 100%; }
+      .toolbar {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 8px; padding: 8px 12px; flex-wrap: wrap;
+        background: var(--bar);
+        border-bottom: 1px solid var(--border);
+        flex-shrink: 0;
+      }
+      .grp { display: flex; align-items: center; gap: 6px; }
+      .btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+        height: 30px; min-width: 30px; padding: 0 9px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: rgba(148, 163, 184, 0.09);
+        color: var(--text);
+        font-size: 0.76rem; font-weight: 600; font-family: inherit;
+        cursor: pointer; text-decoration: none;
+        transition: background 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
+      }
+      .btn:hover:not(:disabled) { background: rgba(148, 163, 184, 0.18); border-color: rgba(148,163,184,0.34); }
+      .btn:active:not(:disabled) { transform: scale(0.95); }
+      .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+      .pill {
+        height: 30px; display: inline-flex; align-items: center; gap: 4px;
+        padding: 0 10px; border-radius: 8px;
+        background: rgba(148, 163, 184, 0.07);
+        border: 1px solid var(--border);
+        font-size: 0.76rem; font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .stage {
+        flex: 1; overflow: auto;
+        display: flex; flex-direction: column; align-items: center;
+        padding: 18px 14px 28px;
+        gap: 16px;
+        position: relative;
+      }
+      canvas.pdf-page {
+        display: block;
+        border-radius: 6px;
+        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+        background: #fff;
+        max-width: none;
+      }
+      .loading {
+        position: absolute; inset: 0;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 12px; color: var(--muted); font-size: 0.84rem;
+      }
+      .spinner {
+        width: 28px; height: 28px; border-radius: 50%;
+        border: 3px solid rgba(148, 163, 184, 0.22);
+        border-top-color: var(--accent);
+        animation: spin 0.75s linear infinite;
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      .err {
+        padding: 28px 20px; text-align: center;
+        color: var(--muted); font-size: 0.86rem;
+        display: flex; flex-direction: column; align-items: center; gap: 12px;
+      }
+      .fallback-frame { width: 100%; height: 100%; border: none; background: #fff; }
+      svg { flex-shrink: 0; }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <div class="toolbar">
+        <div class="grp">
+          <button class="btn" id="btnPrev" title="Previous page" disabled>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <span class="pill" id="pageInfo">1 / 1</span>
+          <button class="btn" id="btnNext" title="Next page" disabled>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+        <div class="grp">
+          <button class="btn" id="btnZoomOut" title="Zoom out">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+          <span class="pill" id="zoomInfo">Fit</span>
+          <button class="btn" id="btnZoomIn" title="Zoom in">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+          <button class="btn" id="btnFit" title="Fit width">Fit</button>
+          <button class="btn" id="btnRotate" title="Rotate 90°">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+          </button>
+        </div>
+        <div class="grp">
+          <a class="btn" id="btnDownload" download="myjps-bill.pdf" title="Download PDF">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Download
+          </a>
+        </div>
+      </div>
+      <div class="stage" id="stage">
+        <div class="loading" id="loading">
+          <div class="spinner"></div>
+          <span>Rendering bill PDF…</span>
+        </div>
+      </div>
+    </div>
+
+    <script type="module">
+      const params = new URLSearchParams(window.location.search);
+      const pdfUrl = params.get("url") || "";
+      const bg = params.get("bg");
+      const bar = params.get("bar");
+      const text = params.get("text");
+      const muted = params.get("muted");
+      const accent = params.get("accent");
+      const root = document.documentElement.style;
+      if (bg) root.setProperty("--bg", bg);
+      if (bar) root.setProperty("--bar", bar);
+      if (text) root.setProperty("--text", text);
+      if (muted) root.setProperty("--muted", muted);
+      if (accent) root.setProperty("--accent", accent);
+
+      const stage = document.getElementById("stage");
+      const loading = document.getElementById("loading");
+      const pageInfo = document.getElementById("pageInfo");
+      const zoomInfo = document.getElementById("zoomInfo");
+      const btnPrev = document.getElementById("btnPrev");
+      const btnNext = document.getElementById("btnNext");
+      const btnZoomIn = document.getElementById("btnZoomIn");
+      const btnZoomOut = document.getElementById("btnZoomOut");
+      const btnFit = document.getElementById("btnFit");
+      const btnRotate = document.getElementById("btnRotate");
+      const btnDownload = document.getElementById("btnDownload");
+
+      if (pdfUrl) btnDownload.href = pdfUrl;
+
+      let pdfDoc = null;
+      let currentPage = 1;
+      let rotation = 0;
+      let zoomMode = "fit"; // "fit" or number
+      let currentScale = 1;
+
+      function showFallback() {
+        stage.innerHTML = "";
+        const iframe = document.createElement("iframe");
+        iframe.className = "fallback-frame";
+        iframe.src = pdfUrl;
+        iframe.title = "Bill PDF";
+        stage.style.padding = "0";
+        stage.appendChild(iframe);
+      }
+
+      async function renderPage(num) {
+        if (!pdfDoc) return;
+        const page = await pdfDoc.getPage(num);
+        const baseViewport = page.getViewport({ scale: 1, rotation });
+        const availW = Math.max(240, stage.clientWidth - 36);
+        const fitScale = availW / baseViewport.width;
+        currentScale = zoomMode === "fit" ? fitScale : zoomMode;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const viewport = page.getViewport({ scale: currentScale, rotation });
+
+        const canvas = document.createElement("canvas");
+        canvas.className = "pdf-page";
+        canvas.width = Math.floor(viewport.width * dpr);
+        canvas.height = Math.floor(viewport.height * dpr);
+        canvas.style.width = `${Math.floor(viewport.width)}px`;
+        canvas.style.height = `${Math.floor(viewport.height)}px`;
+        const ctx = canvas.getContext("2d");
+        ctx.scale(dpr, dpr);
+
+        stage.querySelectorAll("canvas.pdf-page").forEach((c) => c.remove());
+        loading.style.display = "none";
+        stage.appendChild(canvas);
+        await page.render({ canvasContext: ctx, viewport }).promise;
+
+        pageInfo.textContent = `${currentPage} / ${pdfDoc.numPages}`;
+        zoomInfo.textContent = zoomMode === "fit" ? "Fit" : `${Math.round(currentScale * 100)}%`;
+        btnPrev.disabled = currentPage <= 1;
+        btnNext.disabled = currentPage >= pdfDoc.numPages;
+      }
+
+      btnPrev.addEventListener("click", () => {
+        if (pdfDoc && currentPage > 1) {
+          currentPage--;
+          renderPage(currentPage);
+        }
+      });
+      btnNext.addEventListener("click", () => {
+        if (pdfDoc && currentPage < pdfDoc.numPages) {
+          currentPage++;
+          renderPage(currentPage);
+        }
+      });
+      btnZoomIn.addEventListener("click", () => {
+        zoomMode = Math.min(3.5, currentScale * 1.2);
+        renderPage(currentPage);
+      });
+      btnZoomOut.addEventListener("click", () => {
+        zoomMode = Math.max(0.4, currentScale / 1.2);
+        renderPage(currentPage);
+      });
+      btnFit.addEventListener("click", () => {
+        zoomMode = "fit";
+        renderPage(currentPage);
+      });
+      btnRotate.addEventListener("click", () => {
+        rotation = (rotation + 90) % 360;
+        renderPage(currentPage);
+      });
+
+      let resizeTimer = null;
+      window.addEventListener("resize", () => {
+        if (!pdfDoc || zoomMode !== "fit") return;
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => renderPage(currentPage), 120);
+      });
+
+      (async () => {
+        if (!pdfUrl) {
+          loading.innerHTML = `<div class="err">No PDF URL provided.</div>`;
+          return;
+        }
+        try {
+          const pdfjs = await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs");
+          pdfjs.GlobalWorkerOptions.workerSrc =
+            "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs";
+          pdfDoc = await pdfjs.getDocument(pdfUrl).promise;
+          await renderPage(1);
+        } catch (_err) {
+          showFallback();
+        }
+      })();
+    </script>
+  </body>
+</html>
