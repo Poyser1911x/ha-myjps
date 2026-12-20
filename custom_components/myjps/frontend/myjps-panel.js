@@ -1,12 +1,12 @@
 /**
- * Built-in MyJPS Sidebar Panel for Home Assistant (v1.9.2)
+ * Built-in MyJPS Sidebar Panel for Home Assistant (v1.9.3)
  *
  * Automatically discovers every MyJPS account from `hass.states` and renders
  * a responsive dashboard grid of <myjps-card> components with 21 grouped themes
  * via a `>` popout submenu, Lucide icons, live outage & clickable unread alerts.
  */
 
-import "./myjps-card.js?v=1.9.2";
+import "./myjps-card.js?v=1.9.3";
 
 const THEME_GROUPS = [
   {
@@ -208,6 +208,7 @@ class MyJPSPanel extends HTMLElement {
       palette: '<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>',
       check: '<polyline points="20 6 9 17 4 12"/>',
       chevRight: '<polyline points="9 18 15 12 9 6"/>',
+      menu: '<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/>',
       x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
     };
     return `<svg class="lucide" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || ""}</svg>`;
@@ -259,7 +260,8 @@ class MyJPSPanel extends HTMLElement {
   }
 
   set narrow(narrow) {
-    this._narrow = narrow;
+    this._narrow = Boolean(narrow);
+    this.toggleAttribute("narrow", this._narrow);
   }
 
   _discoverAccounts() {
@@ -342,6 +344,22 @@ class MyJPSPanel extends HTMLElement {
           transition: background 0.25s ease;
         }
         .brand { display: flex; align-items: center; gap: 12px; }
+        .menu-btn {
+          display: none;
+          align-items: center; justify-content: center;
+          width: 38px; height: 38px; border-radius: 10px;
+          background: rgba(148,163,184,0.1);
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.2));
+          color: var(--primary-text-color);
+          cursor: pointer; flex-shrink: 0;
+          transition: background 0.14s ease, transform 0.1s ease;
+        }
+        .menu-btn:hover { background: rgba(148,163,184,0.2); }
+        .menu-btn:active { transform: scale(0.94); }
+        :host([narrow]) .menu-btn { display: inline-flex; }
+        @media (max-width: 1024px) {
+          .menu-btn { display: inline-flex; }
+        }
         .brand-logo {
           width: 38px; height: 38px; border-radius: 10px;
           object-fit: cover; flex-shrink: 0;
@@ -527,7 +545,10 @@ class MyJPSPanel extends HTMLElement {
       </style>
       <div class="topbar">
         <div class="brand">
-          <img class="brand-logo" src="/myjps_static/icon.png?v=1.9.1" alt="MyJPS" />
+          <button class="menu-btn" id="btnMenu" aria-label="Open menu" title="Toggle sidebar">
+            ${this._icon("menu", 20)}
+          </button>
+          <img class="brand-logo" src="/myjps_static/icon.png?v=1.9.3" alt="MyJPS" />
           <div>
             <h1>MyJPS Energy Dashboard</h1>
             <div class="sub">Auto-discovered accounts, live usage, billing &amp; meter checks</div>
@@ -560,6 +581,18 @@ class MyJPSPanel extends HTMLElement {
         </div>
       </div>
     `;
+
+    const btnMenu = this.shadowRoot.getElementById("btnMenu");
+    if (btnMenu) {
+      btnMenu.addEventListener("click", () => {
+        this.dispatchEvent(
+          new CustomEvent("hass-toggle-menu", {
+            bubbles: true,
+            composed: true,
+          })
+        );
+      });
+    }
 
     const btnTheme = this.shadowRoot.getElementById("btnTheme");
     const themeMenu = this.shadowRoot.getElementById("themeMenu");
