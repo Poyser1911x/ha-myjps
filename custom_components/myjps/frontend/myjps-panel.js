@@ -1,17 +1,17 @@
 /**
- * Built-in MyJPS Sidebar Panel for Home Assistant (v2.2.0)
+ * Built-in MyJPS Sidebar Panel for Home Assistant (v2.2.1)
  *
  * Automatically discovers every MyJPS account from `hass.states` and renders
  * a responsive dashboard grid of <myjps-card> components with the official
  * JPS default theme plus curated color schemes in a hover-friendly `>` menu.
  */
 
-import "./myjps-card.js?v=2.2.0";
+import "./myjps-card.js?v=2.2.1";
 
 const THEME_GROUPS = [
   {
     id: "jps-official",
-    label: "JPS Official",
+    label: "JPS",
     themes: ["jps", "jpsDark"],
   },
   {
@@ -38,14 +38,14 @@ const THEME_GROUPS = [
 
 const THEMES = {
   jps: {
-    label: "JPS Official",
+    label: "Light",
     bg: "#f2f6fb", header: "#ffffff", card: "#ffffff", text: "#1b2845", muted: "#5a6d85",
     border: "rgba(27, 40, 69, 0.12)", accent1: "#ffd100", accent2: "#00aeef",
     ok: "#0284c7", okBg: "rgba(0, 174, 239, 0.12)", okBd: "rgba(0, 174, 239, 0.32)",
     btnBg: "rgba(255, 209, 0, 0.22)", btnBd: "rgba(234, 179, 8, 0.55)",
   },
   jpsDark: {
-    label: "JPS Dark",
+    label: "Dark",
     bg: "#0e172a", header: "#16233d", card: "#1b2845", text: "#f8fafc", muted: "#94a9c9",
     border: "rgba(255, 209, 0, 0.22)", accent1: "#ffd100", accent2: "#00aeef",
     ok: "#00aeef", okBg: "rgba(0, 174, 239, 0.15)", okBd: "rgba(0, 174, 239, 0.38)",
@@ -546,7 +546,7 @@ class MyJPSPanel extends HTMLElement {
           <button class="menu-btn" id="btnMenu" aria-label="Open menu" title="Toggle sidebar">
             ${this._icon("menu", 20)}
           </button>
-          <img class="brand-logo" src="/myjps_static/icon.png?v=2.2.0" alt="MyJPS" />
+          <img class="brand-logo" src="/myjps_static/icon.png?v=2.2.1" alt="MyJPS" />
           <div>
             <h1>MyJPS Energy Dashboard</h1>
             <div class="sub">Auto-discovered accounts, live usage, billing &amp; meter checks</div>
