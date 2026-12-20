@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v1.7.0)
+ * MyJPS Dashboard Card for Home Assistant (v1.8.0)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -236,19 +236,21 @@ class MyJPSCard extends HTMLElement {
           </div>`
         : `<div class="muted" style="margin-top:12px;">No hourly usage readings included in this check.</div>`;
 
+      const durationStr = this._fmtDuration(data.requestDate, res.completionDate);
       bodyHtml = `
         <div class="detail-top">
           <div>
             <div class="detail-desc">${this._esc(res.description || "Meter status check result")}</div>
             <div class="detail-sub">${this._esc(data.serviceAddress || "")}</div>
           </div>
-          <span class="badge ${ok ? "ok" : "warn"}">${this._esc(status)}</span>
+          <span class="badge ${ok ? "ok" : "warn"}">${this._icon(ok ? "checkCircle" : "wifiOff", 12)}${this._esc(status)}</span>
         </div>
         <div class="detail-grid">
           <div class="detail-item"><span class="lbl">Meter Number</span><strong>${this._esc(data.meterNumber || "—")}</strong></div>
           <div class="detail-item"><span class="lbl">Account</span><strong>${this._esc(data.accountNumber || "—")}</strong></div>
           <div class="detail-item"><span class="lbl">Requested</span><strong>${this._fmtDateTime(data.requestDate)}</strong></div>
           <div class="detail-item"><span class="lbl">Completed</span><strong>${res.completionDate ? this._fmtDateTime(res.completionDate) : "In progress…"}</strong></div>
+          <div class="detail-item"><span class="lbl">Time to Complete</span><strong>${durationStr ? this._esc(durationStr) : "In progress…"}</strong></div>
           ${res.voltage != null ? `<div class="detail-item"><span class="lbl">Voltage</span><strong>${this._esc(res.voltage)}</strong></div>` : ""}
         </div>
         ${chartHtml}
@@ -258,8 +260,8 @@ class MyJPSCard extends HTMLElement {
       <div class="detail-backdrop" id="detailBackdrop">
         <div class="detail-modal" role="dialog" aria-label="Meter Check Details">
           <div class="detail-head">
-            <h3>Meter Check Details</h3>
-            <button class="detail-close" id="detailClose">Close</button>
+            <h3>${this._icon("radar", 16)}Meter Check Details</h3>
+            <button class="detail-close" id="detailClose">${this._icon("x", 14)}Close</button>
           </div>
           <div class="detail-body">${bodyHtml}</div>
         </div>
@@ -276,6 +278,46 @@ class MyJPSCard extends HTMLElement {
         composed: true,
       })
     );
+  }
+
+  _icon(name, size = 14) {
+    const paths = {
+      zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+      wallet: '<path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/>',
+      activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+      trendingUp: '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
+      shieldCheck: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/>',
+      alertTriangle: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+      radar: '<path d="M19.07 4.93A10 10 0 0 0 6.99 3.34"/><path d="M4 6h.01"/><path d="M2.29 9.62A10 10 0 1 0 21.31 8.35"/><path d="M16.24 7.76A6 6 0 1 0 8.23 16.67"/><path d="M12 18h.01"/><path d="M17.99 11.66A6 6 0 0 1 15.77 16.67"/><circle cx="12" cy="12" r="2"/><path d="m13.41 10.59 5.66-5.66"/>',
+      fileText: '<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
+      calendar: '<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+      barChart: '<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+      chevLeft: '<polyline points="15 18 9 12 15 6"/>',
+      chevRight: '<polyline points="9 18 15 12 9 6"/>',
+      chevDown: '<polyline points="6 9 12 15 18 9"/>',
+      clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+      x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+      extLink: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
+      checkCircle: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+      wifiOff: '<line x1="2" y1="2" x2="22" y2="22"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 4.17-2.65"/><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/><path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"/><path d="M5 13a10 10 0 0 1 5.24-2.76"/><line x1="12" y1="20" x2="12.01" y2="20"/>',
+    };
+    const body = paths[name] || "";
+    return `<svg class="lucide" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  }
+
+  _fmtDuration(reqStr, compStr) {
+    if (!reqStr || !compStr) return null;
+    const req = new Date(String(reqStr).replace("Z", "+00:00"));
+    const comp = new Date(String(compStr).replace("Z", "+00:00"));
+    if (Number.isNaN(req.getTime()) || Number.isNaN(comp.getTime())) return null;
+    const secs = Math.max(0, Math.floor((comp.getTime() - req.getTime()) / 1000));
+    if (secs < 60) return `${secs}s`;
+    const mins = Math.floor(secs / 60);
+    const rem = secs % 60;
+    if (mins < 60) return `${mins}m ${rem}s`;
+    const hrs = Math.floor(mins / 60);
+    const remM = mins % 60;
+    return `${hrs}h ${remM}m`;
   }
 
   _esc(val) {
@@ -475,17 +517,36 @@ class MyJPSCard extends HTMLElement {
   }
 
   _buildChartSvg(series) {
+    const w = 420;
+    const h = 132;
+    const padTop = 10;
+    const padBot = 4;
+    const gridLines = [0.25, 0.5, 0.75, 1]
+      .map((f) => {
+        const gy = h - f * (h - padTop - padBot);
+        return `<line x1="0" y1="${gy.toFixed(1)}" x2="${w}" y2="${gy.toFixed(1)}" stroke="var(--divider-color, rgba(148,163,184,0.18))" stroke-dasharray="3 4" />`;
+      })
+      .join("");
+
     if (this._loading) {
-      const heights = [38, 62, 48, 82, 70, 92, 54, 66, 44, 58, 76, 42, 32, 24, 18, 12];
+      const countMap = { Hourly: 24, Daily: 11, Weekly: 8, Monthly: 12 };
+      const count = countMap[this._interval] || 12;
+      const gap = count > 16 ? 3 : 6;
+      const bw = Math.max(4, (w - gap * (count - 1)) / count);
+      const pattern = [0.26, 0.44, 0.62, 0.82, 0.56, 0.72, 0.90, 0.48, 0.66, 0.38, 0.54, 0.76];
+      const skelBars = Array.from({ length: count }, (_, idx) => {
+        const frac = pattern[idx % pattern.length];
+        const bh = Math.max(10, frac * (h - padTop - padBot));
+        const x = idx * (bw + gap);
+        const y = h - bh;
+        const delay = Math.min(idx * 35, 500);
+        return `<rect class="skel-svg-bar" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" style="animation-delay:${delay}ms" />`;
+      }).join("");
       return `
-        <div class="chart-skeleton" aria-label="Loading usage data">
-          ${heights
-          .map(
-            (pct, i) =>
-              `<span class="skel-bar" style="height:${pct}%;animation-delay:${(i * 45).toFixed(0)}ms"></span>`
-          )
-          .join("")}
-        </div>
+        <svg class="chart-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-label="Loading usage data">
+          ${gridLines}
+          ${skelBars}
+        </svg>
         <div class="chart-axis">
           <span class="skel-line" style="width:40px"></span>
           <span class="skel-line" style="width:40px"></span>
@@ -496,21 +557,10 @@ class MyJPSCard extends HTMLElement {
     if (!series || !series.length) {
       return `<div class="muted" style="padding:48px 0;text-align:center;">${this._error || "No readings for this period"}</div>`;
     }
-    const w = 420;
-    const h = 132;
-    const padTop = 10;
-    const padBot = 4;
     const max = Math.max(...series.map((s) => s.val), 0.05);
     const gap = series.length > 16 ? 3 : 6;
     const bw = Math.max(4, (w - gap * (series.length - 1)) / series.length);
     const gid = `myjpsGrad_${Math.random().toString(36).slice(2, 7)}`;
-
-    const gridLines = [0.25, 0.5, 0.75, 1]
-      .map((f) => {
-        const gy = h - f * (h - padTop - padBot);
-        return `<line x1="0" y1="${gy.toFixed(1)}" x2="${w}" y2="${gy.toFixed(1)}" stroke="var(--divider-color, rgba(148,163,184,0.18))" stroke-dasharray="3 4" />`;
-      })
-      .join("");
 
     const bars = series
       .map((s, idx) => {
@@ -538,8 +588,8 @@ class MyJPSCard extends HTMLElement {
       <svg class="chart-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
         <defs>
           <linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#3cd2a5" />
-            <stop offset="100%" stop-color="#4e9cff" />
+            <stop offset="0%" stop-color="var(--mj-accent-1, #3cd2a5)" />
+            <stop offset="100%" stop-color="var(--mj-accent-2, #4e9cff)" />
           </linearGradient>
         </defs>
         ${gridLines}
@@ -678,19 +728,20 @@ class MyJPSCard extends HTMLElement {
         .card-title { font-size: 1.28rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.015em; }
         .card-sub { font-size: 0.84rem; color: var(--secondary-text-color); margin-top: 3px; }
         .badges { display: flex; gap: 7px; flex-wrap: wrap; justify-content: flex-end; }
-        .badge { font-size: 0.76rem; font-weight: 600; padding: 4px 11px; border-radius: 999px; border: 1px solid transparent; white-space: nowrap; }
+        .lucide { flex-shrink: 0; vertical-align: middle; }
+        .badge { display: inline-flex; align-items: center; gap: 5px; font-size: 0.76rem; font-weight: 600; padding: 4px 11px; border-radius: 999px; border: 1px solid transparent; white-space: nowrap; }
         .badge[data-entity], .clickable-val { cursor: pointer; transition: filter 0.14s ease, opacity 0.14s ease; }
         .badge[data-entity]:hover, .clickable-val:hover { filter: brightness(1.18); text-decoration: underline; text-decoration-color: rgba(148,163,184,0.45); text-underline-offset: 3px; }
         .box.clickable-box { cursor: pointer; transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease; }
         .box.clickable-box:hover { border-color: rgba(78,156,255,0.48); background: rgba(148,163,184,0.12); transform: translateY(-1px); }
         .box.clickable-box:active { transform: translateY(0) scale(0.99); }
-        .badge.ok { background: rgba(60,210,165,0.14); color: #3cd2a5; border-color: rgba(60,210,165,0.32); }
+        .badge.ok { background: var(--mj-ok-bg, rgba(60,210,165,0.14)); color: var(--mj-ok, #3cd2a5); border-color: var(--mj-ok-bd, rgba(60,210,165,0.32)); }
         .badge.warn { background: rgba(255,176,32,0.14); color: #ffb020; border-color: rgba(255,176,32,0.32); }
         .badge.err { background: rgba(239,68,68,0.18); color: #f87171; border-color: rgba(239,68,68,0.4); }
 
         .money-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 18px; }
         .box { background: rgba(148,163,184,0.08); border: 1px solid var(--divider-color, rgba(148,163,184,0.16)); border-radius: 14px; padding: 14px 16px; }
-        .lbl { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--secondary-text-color); }
+        .lbl { display: inline-flex; align-items: center; gap: 5px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--secondary-text-color); }
         .val { font-size: 1.42rem; font-weight: 700; margin-top: 5px; font-variant-numeric: tabular-nums; }
         .hint { font-size: 0.78rem; color: var(--secondary-text-color); margin-top: 3px; }
 
@@ -699,7 +750,7 @@ class MyJPSCard extends HTMLElement {
         .bar-bg { position: relative; height: 11px; border-radius: 999px; background: rgba(148,163,184,0.2); overflow: visible; }
         .bar-fill {
           height: 100%; border-radius: 999px;
-          background: linear-gradient(90deg, #4e9cff, #3cd2a5);
+          background: linear-gradient(90deg, var(--mj-accent-2, #4e9cff), var(--mj-accent-1, #3cd2a5));
           transform-origin: left center;
           animation: barFillIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
           transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
@@ -709,7 +760,36 @@ class MyJPSCard extends HTMLElement {
         .stats { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--secondary-text-color); margin-top: 8px; }
 
         .chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
-        .chart-title { font-size: 1.02rem; font-weight: 700; }
+        .skel-svg-bar {
+          fill: rgba(148,163,184,0.22);
+          animation: skelPulse 1.3s ease-in-out infinite;
+        }
+        @keyframes skelPulse {
+          0%, 100% { fill: rgba(148,163,184,0.12); }
+          50% { fill: rgba(148,163,184,0.34); }
+        }
+        .chart-title { display: inline-flex; align-items: center; gap: 7px; font-size: 1.02rem; font-weight: 700; }
+        .detail-head h3 { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 1rem; font-weight: 700; }
+        .detail-close {
+          display: inline-flex; align-items: center; gap: 4px;
+          background: rgba(148,163,184,0.12); color: var(--primary-text-color);
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.2));
+          border-radius: 8px; padding: 5px 11px; font-size: 0.78rem; font-weight: 600; cursor: pointer;
+        }
+        .modal-bar-fill.nz { background: linear-gradient(180deg, var(--mj-accent-1, #3cd2a5), var(--mj-accent-2, #4e9cff)); }
+        .tt-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--mj-accent-1, #3cd2a5); box-shadow: 0 0 6px var(--mj-accent-1, #3cd2a5); }
+        .status-dot.ok { background: var(--mj-ok, #3cd2a5); animation: statusPulse 2.4s ease-out infinite; }
+        .spark-dot.ok { background: var(--mj-ok, #3cd2a5); }
+        .tl-dot.ok { background: var(--mj-ok, #3cd2a5); }
+        button.act {
+          flex: 1; background: var(--mj-btn-bg, rgba(78,156,255,0.14)); color: var(--primary-text-color);
+          border: 1px solid var(--mj-btn-bd, rgba(78,156,255,0.4)); border-radius: 12px;
+          padding: 12px 16px; font-size: 0.88rem; font-weight: 600; cursor: pointer;
+          display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+          transition: background 0.16s ease, border-color 0.16s ease, transform 0.1s ease;
+        }
+        button.act:hover { filter: brightness(1.12); }
+        .bill-links a { display: inline-flex; align-items: center; gap: 3px; color: var(--mj-accent-2, #4e9cff); text-decoration: none; font-weight: 600; margin-left: 14px; font-size: 0.8rem; cursor: pointer; }
         .chart-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
         .interval-select {
           appearance: none; -webkit-appearance: none;
@@ -965,19 +1045,19 @@ class MyJPSCard extends HTMLElement {
             <div class="card-sub">${meterNum ? `Meter ${this._esc(meterNum)}` : ""}${svcState !== "—" ? ` • ${this._esc(svcState)}` : ""}</div>
           </div>
           <div class="badges">
-            ${outageOn ? `<span class="badge err" data-entity="${inOutage?.entity_id || ""}" title="View outage history">In Outage</span>` : `<span class="badge ok" data-entity="${inOutage?.entity_id || ""}" title="View outage history">Power OK</span>`}
-            <span class="badge ${meterOk ? "ok" : "warn"}" data-entity="${meter?.entity_id || ""}" title="View meter status history">${this._esc(meterState)}</span>
+            ${outageOn ? `<span class="badge err" data-entity="${inOutage?.entity_id || ""}" title="View outage history">${this._icon("alertTriangle", 12)}In Outage</span>` : `<span class="badge ok" data-entity="${inOutage?.entity_id || ""}" title="View outage history">${this._icon("shieldCheck", 12)}Power OK</span>`}
+            <span class="badge ${meterOk ? "ok" : "warn"}" data-entity="${meter?.entity_id || ""}" title="View meter status history">${this._icon(meterOk ? "checkCircle" : "wifiOff", 12)}${this._esc(meterState)}</span>
           </div>
         </div>
 
         <div class="money-grid">
           <div class="box clickable-box" data-entity="${balance?.entity_id || ""}" title="View balance history">
-            <div class="lbl">Balance Outstanding</div>
+            <div class="lbl">${this._icon("wallet", 12)}Balance Outstanding</div>
             <div class="val">${this._fmtMoney(balance?.state)}</div>
             <div class="hint">${dueStr ? `Due ${this._fmtDate(dueStr)}` : "No due date"}</div>
           </div>
           <div class="box clickable-box" data-entity="${curUsage?.entity_id || ""}" title="View cycle usage history">
-            <div class="lbl">Current Cycle</div>
+            <div class="lbl">${this._icon("activity", 12)}Current Cycle</div>
             <div class="val">${this._fmtKwh(curUsage?.state)}</div>
             <div class="hint clickable-val" data-entity="${curCharges?.entity_id || ""}" title="View cycle charges history">Est. ${this._fmtMoney(curCharges?.state)} so far</div>
           </div>
@@ -993,13 +1073,13 @@ class MyJPSCard extends HTMLElement {
             ${projPct > 0 ? `<div class="marker clickable-val" data-entity="${projBill?.entity_id || ""}" style="left:${projPct.toFixed(1)}%" title="Projected: ${this._fmtMoney(projAmt)} (click for history)"></div>` : ""}
           </div>
           <div class="stats">
-            <span class="clickable-val" data-entity="${projBill?.entity_id || ""}" title="View projected bill history">Projected: <strong>${this._fmtMoney(projAmt)}</strong></span>
+            <span class="clickable-val" data-entity="${projBill?.entity_id || ""}" title="View projected bill history" style="display:inline-flex;align-items:center;gap:5px;">${this._icon("trendingUp", 13)}Projected: <strong>${this._fmtMoney(projAmt)}</strong></span>
             <span>${pct.toFixed(1)}% of budget</span>
           </div>
         </div>
 
         <div class="chart-head">
-          <span class="chart-title">Usage Profile</span>
+          <span class="chart-title">${this._icon("barChart", 16)}Usage Profile</span>
           <div class="chart-controls">
             <select class="interval-select" id="intervalSel" aria-label="Interval">
               ${["Hourly", "Daily", "Weekly", "Monthly"]
@@ -1007,18 +1087,13 @@ class MyJPSCard extends HTMLElement {
         .join("")}
             </select>
             <div class="date-pill">
-              <button class="nav-btn" id="btnPrev" title="Previous">&lsaquo;</button>
+              <button class="nav-btn" id="btnPrev" title="Previous">${this._icon("chevLeft", 15)}</button>
               <div class="date-trigger" title="Pick date">
                 <span>${this._dateLabel()}</span>
-                <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                  <line x1="16" y1="2" x2="16" y2="6"></line>
-                  <line x1="8" y1="2" x2="8" y2="6"></line>
-                  <line x1="3" y1="10" x2="21" y2="10"></line>
-                </svg>
+                ${this._icon("calendar", 13)}
                 <input class="hidden-picker" type="date" id="datePicker" value="${this._date}" />
               </div>
-              <button class="nav-btn" id="btnNext" title="Next">&rsaquo;</button>
+              <button class="nav-btn" id="btnNext" title="Next">${this._icon("chevRight", 15)}</button>
             </div>
           </div>
         </div>
@@ -1068,8 +1143,8 @@ class MyJPSCard extends HTMLElement {
         </div>
 
         <div class="actions">
-          ${checkBtn ? `<button class="act" id="btnCheck" ${checkInProgress ? `disabled title="${this._esc(checkDisabledMsg)}"` : ""}>${checkInProgress ? `<span class="btn-spinner"></span>` : ""}${this._checking ? "Checking…" : checkInProgress ? "Check In Progress…" : "Check Meter Status"}</button>` : ""}
-          ${this._config.show_bills && bills.length ? `<button class="act secondary" id="btnBills">${this._billsOpen ? "Hide" : "Show"} Bills (${bills.length})</button>` : ""}
+          ${checkBtn ? `<button class="act" id="btnCheck" ${checkInProgress ? `disabled title="${this._esc(checkDisabledMsg)}"` : ""}>${checkInProgress ? `<span class="btn-spinner"></span>` : this._icon("radar", 15)}${this._checking ? "Checking…" : checkInProgress ? "Check In Progress…" : "Check Meter Status"}</button>` : ""}
+          ${this._config.show_bills && bills.length ? `<button class="act secondary" id="btnBills">${this._icon("fileText", 15)}${this._billsOpen ? "Hide" : "Show"} Bills (${bills.length})</button>` : ""}
         </div>
 
         ${this._toast
@@ -1090,8 +1165,8 @@ class MyJPSCard extends HTMLElement {
                 <div class="bill-row">
                   <span>${this._fmtDate(b.billDate)}</span>
                   <span class="bill-links">
-                    ${b.billPdfURL ? `<a href="${b.billPdfURL}" target="_blank" rel="noopener">PDF</a>` : ""}
-                    ${b.billImageUrl ? `<a href="${b.billImageUrl}" target="_blank" rel="noopener">Image</a>` : ""}
+                    ${b.billPdfURL ? `<a href="${b.billPdfURL}" target="_blank" rel="noopener">PDF${this._icon("extLink", 11)}</a>` : ""}
+                    ${b.billImageUrl ? `<a href="${b.billImageUrl}" target="_blank" rel="noopener">Image${this._icon("extLink", 11)}</a>` : ""}
                   </span>
                 </div>`
           )

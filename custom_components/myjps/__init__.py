@@ -32,9 +32,9 @@ from .const import (
 )
 from .coordinator import MyJPSCoordinator
 
-CARD_URL = "/myjps_static/myjps-card.js?v=1.7.0"
+CARD_URL = "/myjps_static/myjps-card.js?v=1.8.0"
 CARD_PATH = Path(__file__).parent / "frontend" / "myjps-card.js"
-PANEL_URL = "/myjps_static/myjps-panel.js?v=1.7.0"
+PANEL_URL = "/myjps_static/myjps-panel.js?v=1.8.0"
 PANEL_PATH = Path(__file__).parent / "frontend" / "myjps-panel.js"
 SERVICE_GET_USAGE_HISTORY = "get_usage_history"
 SERVICE_GET_METER_STATUS_DETAILS = "get_meter_status_details"
