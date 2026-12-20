@@ -32,10 +32,11 @@ from .const import (
 )
 from .coordinator import MyJPSCoordinator
 
-CARD_URL = "/myjps_static/myjps-card.js?v=1.9.0"
+CARD_URL = "/myjps_static/myjps-card.js?v=1.9.1"
 CARD_PATH = Path(__file__).parent / "frontend" / "myjps-card.js"
-PANEL_URL = "/myjps_static/myjps-panel.js?v=1.9.0"
+PANEL_URL = "/myjps_static/myjps-panel.js?v=1.9.1"
 PANEL_PATH = Path(__file__).parent / "frontend" / "myjps-panel.js"
+ICON_PATH = Path(__file__).parent / "brand" / "icon.png"
 SERVICE_GET_USAGE_HISTORY = "get_usage_history"
 SERVICE_GET_METER_STATUS_DETAILS = "get_meter_status_details"
 SERVICE_MARK_NOTIFICATION_READ = "mark_notification_read"
@@ -72,6 +73,7 @@ async def _async_register_card(hass: HomeAssistant) -> None:
         [
             StaticPathConfig("/myjps_static/myjps-card.js", str(CARD_PATH), cache_headers=False),
             StaticPathConfig("/myjps_static/myjps-panel.js", str(PANEL_PATH), cache_headers=False),
+            StaticPathConfig("/myjps_static/icon.png", str(ICON_PATH), cache_headers=False),
         ]
     )
     add_extra_js_url(hass, CARD_URL)

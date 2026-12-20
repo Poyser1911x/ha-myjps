@@ -1,12 +1,12 @@
 /**
- * Built-in MyJPS Sidebar Panel for Home Assistant (v1.9.0)
+ * Built-in MyJPS Sidebar Panel for Home Assistant (v1.9.1)
  *
  * Automatically discovers every MyJPS account from `hass.states` and renders
  * a responsive dashboard grid of <myjps-card> components with 21 grouped themes
  * via a `>` popout submenu, Lucide icons, live outage & clickable unread alerts.
  */
 
-import "./myjps-card.js?v=1.9.0";
+import "./myjps-card.js?v=1.9.1";
 
 const THEME_GROUPS = [
   {
@@ -342,12 +342,10 @@ class MyJPSPanel extends HTMLElement {
           transition: background 0.25s ease;
         }
         .brand { display: flex; align-items: center; gap: 12px; }
-        .brand-mark {
-          width: 36px; height: 36px; border-radius: 10px;
-          display: inline-flex; align-items: center; justify-content: center;
-          background: linear-gradient(135deg, var(--mj-accent-1, #3cd2a5), var(--mj-accent-2, #4e9cff));
-          color: #0b1117;
-          box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+        .brand-logo {
+          width: 38px; height: 38px; border-radius: 10px;
+          object-fit: cover; flex-shrink: 0;
+          box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
         }
         .brand h1 { margin: 0; font-size: 1.32rem; font-weight: 700; letter-spacing: -0.02em; }
         .brand .sub { font-size: 0.82rem; color: var(--secondary-text-color); }
@@ -516,7 +514,7 @@ class MyJPSPanel extends HTMLElement {
       </style>
       <div class="topbar">
         <div class="brand">
-          <div class="brand-mark">${this._icon("zap", 18)}</div>
+          <img class="brand-logo" src="/myjps_static/icon.png?v=1.9.1" alt="MyJPS" />
           <div>
             <h1>MyJPS Energy Dashboard</h1>
             <div class="sub">Auto-discovered accounts, live usage, billing &amp; meter checks</div>
