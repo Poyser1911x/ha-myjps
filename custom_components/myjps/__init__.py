@@ -37,6 +37,7 @@ from .const import (
     PLATFORMS,
 )
 from .coordinator import MyJPSCoordinator
+from .deye_backfill import async_load_backfill
 
 _MANIFEST_PATH = Path(__file__).parent / "manifest.json"
 INTEGRATION_VERSION = json.loads(_MANIFEST_PATH.read_text(encoding="utf-8")).get("version", "0")
@@ -52,6 +53,7 @@ SERVICE_GET_METER_STATUS_DETAILS = "get_meter_status_details"
 SERVICE_MARK_NOTIFICATION_READ = "mark_notification_read"
 SERVICE_REFRESH = "refresh"
 SERVICE_GET_SOLAR_CONFIG = "get_solar_config"
+SERVICE_GET_SOLAR_BACKFILL = "get_solar_backfill"
 
 GET_USAGE_SCHEMA = vol.Schema(
     {
@@ -281,6 +283,18 @@ def _async_register_services(hass: HomeAssistant) -> None:
             supports_response=SupportsResponse.ONLY,
         )
 
+    if not hass.services.has_service(DOMAIN, SERVICE_GET_SOLAR_BACKFILL):
+
+        async def handle_get_solar_backfill(_call: ServiceCall) -> ServiceResponse:
+            return await async_load_backfill(hass)
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_GET_SOLAR_BACKFILL,
+            handle_get_solar_backfill,
+            supports_response=SupportsResponse.ONLY,
+        )
+
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up MyJPS from a config entry."""
@@ -327,6 +341,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     SERVICE_MARK_NOTIFICATION_READ,
                     SERVICE_REFRESH,
                     SERVICE_GET_SOLAR_CONFIG,
+                    SERVICE_GET_SOLAR_BACKFILL,
                 ):
                     if hass.services.has_service(DOMAIN, svc):
                         hass.services.async_remove(DOMAIN, svc)

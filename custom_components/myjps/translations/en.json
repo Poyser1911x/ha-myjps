@@ -27,6 +27,14 @@
     "step": {
       "init": {
         "title": "Configure MyJPS",
+        "description": "Choose what to configure.",
+        "menu_options": {
+          "settings": "General & Solar Settings",
+          "backfill_solar": "Backfill Solar History (One-time Deye Cloud import)"
+        }
+      },
+      "settings": {
+        "title": "General & Solar Settings",
         "description": "Update polling, outage, and optional combined solar view settings.",
         "data": {
           "enable_outages": "Include public JPS live outages",
@@ -37,7 +45,27 @@
           "solar_battery_entity": "Solar battery SOC sensor (%, optional)",
           "solar_load_entity": "Solar load power sensor (W/kW, optional)"
         }
+      },
+      "backfill_solar": {
+        "title": "Backfill Solar History (Deye Cloud)",
+        "description": "Runs once (~3–4 API calls) to save past daily & monthly solar kWh into Home Assistant storage. Your Deye password and App Secret are discarded immediately and never saved.",
+        "data": {
+          "base_url": "Deye Cloud API Base URL",
+          "email": "Deye Cloud Email",
+          "password": "Deye Cloud Password",
+          "app_id": "Deye App ID",
+          "app_secret": "Deye App Secret",
+          "station_id": "Station ID (optional, auto-picks first if blank)",
+          "start_month": "Start month (YYYY-MM)",
+          "end_month": "End month (YYYY-MM)"
+        }
       }
+    },
+    "error": {
+      "backfill_failed": "Deye Cloud backfill failed. Check your credentials, Base URL, and Station ID."
+    },
+    "abort": {
+      "backfill_done": "Imported {daily_count} daily and {monthly_count} monthly solar records into Home Assistant storage. Refresh the MyJPS dashboard to view them."
     }
   }
 }

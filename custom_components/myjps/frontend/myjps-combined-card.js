@@ -1,5 +1,5 @@
 /**
- * MyJPS Combined Property Energy Card (v2.4.2)
+ * MyJPS Combined Property Energy Card (v2.4.3)
  *
  * Stacks all discovered JPS accounts + an optional whole-property Solar
  * energy sensor (from Home Assistant Long-Term Statistics — zero extra
@@ -27,6 +27,8 @@ class MyJPSCombinedCard extends HTMLElement {
     this._loading = false;
     this._lastFetchKey = "";
     this._series = null; // { labels, tooltipLabels, perAccount: [[...]], solar: [...] }
+    this._backfill = null; // { daily: { "YYYY-MM-DD": kwh }, monthly: { "YYYY-MM": kwh } }
+    this._backfillLoaded = false;
     this._rolloverTimer = null;
     this._onVis = null;
   }
@@ -329,47 +331,97 @@ class MyJPSCombinedCard extends HTMLElement {
     };
   }
 
+  async _loadBackfill() {
+    if (!this._hass?.callWS) return { daily: {}, monthly: {} };
+    if (this._backfillLoaded && this._backfill) return this._backfill;
+    this._backfillLoaded = true;
+    try {
+      const resp = await this._hass.callWS({
+        type: "call_service",
+        domain: "myjps",
+        service: "get_solar_backfill",
+        service_data: {},
+        return_response: true,
+      });
+      this._backfill = resp?.response || { daily: {}, monthly: {} };
+    } catch (_err) {
+      this._backfill = { daily: {}, monthly: {} };
+    }
+    return this._backfill;
+  }
+
   async _fetchSolarStats(startIso, endIso) {
     const entityId = this._solarConfig?.solar_energy_entity;
-    if (!entityId || !this._hass?.callWS) return {};
-    const period =
-      this._interval === "Hourly" ? "hour" : this._interval === "Monthly" ? "month" : "day";
-    const startDt = new Date(`${startIso}T00:00:00`);
-    const endDt = new Date(`${endIso}T23:59:59`);
-    if (this._interval === "Weekly") {
-      // Pad backward to cover full Monday of first week.
-      startDt.setDate(startDt.getDate() - 7);
-    }
-    try {
-      const res = await this._hass.callWS({
-        type: "recorder/statistics_during_period",
-        start_time: startDt.toISOString(),
-        end_time: endDt.toISOString(),
-        statistic_ids: [entityId],
-        period,
-        types: ["change"],
-      });
-      const rows = res?.[entityId] || [];
-      const map = {};
-      for (const r of rows) {
-        const ch = Number(r.change);
-        if (!Number.isFinite(ch) || ch <= 0) continue;
-        const dt = new Date(r.start);
-        const y = dt.getFullYear();
-        const mo = String(dt.getMonth() + 1).padStart(2, "0");
-        const da = String(dt.getDate()).padStart(2, "0");
-        const hr = String(dt.getHours()).padStart(2, "0");
-        let key;
-        if (this._interval === "Hourly") key = `${y}-${mo}-${da}T${hr}`;
-        else if (this._interval === "Daily") key = `${y}-${mo}-${da}`;
-        else if (this._interval === "Weekly") key = this._mondayIso(`${y}-${mo}-${da}`);
-        else key = `${y}-${mo}`;
-        map[key] = (map[key] || 0) + ch;
+    const backfill = await this._loadBackfill();
+    const map = {};
+    if (entityId && this._hass?.callWS) {
+      const period =
+        this._interval === "Hourly" ? "hour" : this._interval === "Monthly" ? "month" : "day";
+      const startDt = new Date(`${startIso}T00:00:00`);
+      const endDt = new Date(`${endIso}T23:59:59`);
+      if (this._interval === "Weekly") {
+        startDt.setDate(startDt.getDate() - 7);
       }
-      return map;
-    } catch (_err) {
-      return {};
+      try {
+        const res = await this._hass.callWS({
+          type: "recorder/statistics_during_period",
+          start_time: startDt.toISOString(),
+          end_time: endDt.toISOString(),
+          statistic_ids: [entityId],
+          period,
+          types: ["change"],
+        });
+        const rows = res?.[entityId] || [];
+        for (const r of rows) {
+          const ch = Number(r.change);
+          if (!Number.isFinite(ch) || ch <= 0) continue;
+          const dt = new Date(r.start);
+          const y = dt.getFullYear();
+          const mo = String(dt.getMonth() + 1).padStart(2, "0");
+          const da = String(dt.getDate()).padStart(2, "0");
+          const hr = String(dt.getHours()).padStart(2, "0");
+          let key;
+          if (this._interval === "Hourly") key = `${y}-${mo}-${da}T${hr}`;
+          else if (this._interval === "Daily") key = `${y}-${mo}-${da}`;
+          else if (this._interval === "Weekly") key = this._mondayIso(`${y}-${mo}-${da}`);
+          else key = `${y}-${mo}`;
+          map[key] = (map[key] || 0) + ch;
+        }
+      } catch (_err) {
+        // Fall through to backfill data below.
+      }
     }
+
+    // Merge one-time Deye Cloud backfill strictly for missing/zero dates & months.
+    if (this._interval === "Daily") {
+      for (const [iso, val] of Object.entries(backfill.daily || {})) {
+        const n = Number(val);
+        if (Number.isFinite(n) && n > 0 && !(map[iso] > 0)) {
+          map[iso] = n;
+        }
+      }
+    } else if (this._interval === "Weekly") {
+      const bfWeekly = {};
+      for (const [iso, val] of Object.entries(backfill.daily || {})) {
+        const n = Number(val);
+        if (!Number.isFinite(n) || n <= 0) continue;
+        const wk = this._mondayIso(iso);
+        bfWeekly[wk] = (bfWeekly[wk] || 0) + n;
+      }
+      for (const [wk, val] of Object.entries(bfWeekly)) {
+        if (!(map[wk] > 0) || val > map[wk]) {
+          map[wk] = val;
+        }
+      }
+    } else if (this._interval === "Monthly") {
+      for (const [ym, val] of Object.entries(backfill.monthly || {})) {
+        const n = Number(val);
+        if (Number.isFinite(n) && n > 0 && (!(map[ym] > 0) || n > map[ym])) {
+          map[ym] = n;
+        }
+      }
+    }
+    return map;
   }
 
   async _refreshData() {
