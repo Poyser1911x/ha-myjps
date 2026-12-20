@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v2.2.1)
+ * MyJPS Dashboard Card for Home Assistant (v2.2.2)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -1385,10 +1385,10 @@ class MyJPSCard extends HTMLElement {
             <div class="val">${this._fmtMoney(balance?.state)}</div>
             <div class="hint">${dueStr ? `Due ${this._fmtDate(dueStr)}` : "No due date"}</div>
           </div>
-          <div class="box clickable-box" data-entity="${curUsage?.entity_id || ""}" title="View cycle usage history">
+          <div class="box clickable-box" data-entity="${curCharges?.entity_id || ""}" title="View cycle charges history">
             <div class="lbl">${this._icon("activity", 12)}Current Cycle</div>
-            <div class="val">${this._fmtKwh(curUsage?.state)}</div>
-            <div class="hint clickable-val" data-entity="${curCharges?.entity_id || ""}" title="View cycle charges history">Est. ${this._fmtMoney(curCharges?.state)} so far</div>
+            <div class="val">${this._fmtMoney(curCharges?.state)}</div>
+            <div class="hint clickable-val" data-entity="${curUsage?.entity_id || ""}" title="View cycle usage history">${this._fmtKwh(curUsage?.state)} used so far</div>
           </div>
         </div>
 
