@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v2.3.15)
+ * MyJPS Dashboard Card for Home Assistant (v2.3.16)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -22,6 +22,9 @@ class MyJPSCard extends HTMLElement {
     };
     this._interval = "Hourly";
     this._date = this._todayIso();
+    this._lastTodayIso = this._date;
+    this._rolloverTimer = null;
+    this._onVisibilityChange = null;
     this._billsOpen = false;
     this._checksOpen = false;
     this._liveSeries = null;
@@ -51,11 +54,56 @@ class MyJPSCard extends HTMLElement {
     if (!this.shadowRoot) {
       this.attachShadow({ mode: "open" });
     }
+    this._checkDayRollover();
+    if (!this._rolloverTimer) {
+      this._rolloverTimer = setInterval(() => this._checkDayRollover(), 60000);
+    }
+    if (!this._onVisibilityChange) {
+      this._onVisibilityChange = () => {
+        if (!document.hidden) this._checkDayRollover();
+      };
+      document.addEventListener("visibilitychange", this._onVisibilityChange);
+    }
     if (this._hass) this._render();
+  }
+
+  disconnectedCallback() {
+    if (this._rolloverTimer) {
+      clearInterval(this._rolloverTimer);
+      this._rolloverTimer = null;
+    }
+    if (this._onVisibilityChange) {
+      document.removeEventListener("visibilitychange", this._onVisibilityChange);
+      this._onVisibilityChange = null;
+    }
+  }
+
+  _checkDayRollover() {
+    const nowToday = this._todayIso();
+    if (!this._lastTodayIso) {
+      this._lastTodayIso = nowToday;
+      return false;
+    }
+    if (nowToday === this._lastTodayIso) return false;
+    const wasOnToday = this._date === this._lastTodayIso;
+    this._lastTodayIso = nowToday;
+    if (wasOnToday) {
+      this._date = nowToday;
+      this._calYear = Number(nowToday.slice(0, 4));
+      this._calMonth = Number(nowToday.slice(5, 7)) - 1;
+      this._lastFetchKey = "";
+      if (this._hass) {
+        this._refreshLiveChart();
+        this._render();
+      }
+      return true;
+    }
+    return false;
   }
 
   set hass(hass) {
     this._hass = hass;
+    if (this._checkDayRollover()) return;
     const sig = this._computeSignature();
     if (sig === this._lastSig) return;
     this._render(sig);
