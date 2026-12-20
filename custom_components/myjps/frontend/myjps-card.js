@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v2.3.2)
+ * MyJPS Dashboard Card for Home Assistant (v2.3.3)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -1056,6 +1056,8 @@ class MyJPSCard extends HTMLElement {
         }
         [data-tip].tip-right::after { left: auto; right: 0; transform: translate(0, 4px) scale(0.96); }
         [data-tip].tip-right:hover::after { transform: translate(0, 0) scale(1); }
+        [data-tip].tip-left::after { left: auto; right: calc(100% + 10px); bottom: 50%; transform: translate(4px, 50%) scale(0.96); }
+        [data-tip].tip-left:hover::after { transform: translate(0, 50%) scale(1); }
         .header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 18px; }
         .card-title { font-size: 1.28rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.015em; }
         .card-sub { font-size: 0.84rem; color: var(--secondary-text-color); margin-top: 3px; }
@@ -1535,7 +1537,7 @@ class MyJPSCard extends HTMLElement {
                     <div class="tl-date">${this._fmtDateTime(c.request_date)}</div>
                     <div class="tl-meta">Meter ${this._esc(c.meter_number || "—")} • ${c.duration ? `Took ${this._esc(c.duration)}` : "In progress…"}</div>
                   </div>
-                  <span class="badge ${(c.status || "").toLowerCase() === "available" ? "ok" : "warn"}">${this._esc(c.status || "—")}</span>
+                  <span class="badge tip-left ${(c.status || "").toLowerCase() === "available" ? "ok" : "warn"}" data-tip="${(c.status || "").toLowerCase() === "available" ? "Meter responded to ping" : "Ping timed out — doesn't mean power is off"}">${this._esc(c.status || "—")}</span>
                 </div>`
           )
           .join("")}</div>`
