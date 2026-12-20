@@ -6,6 +6,16 @@ Tracks live electricity usage (hourly, daily, weekly, monthly), billing balances
 
 ![MyJPS Energy Dashboard Demo](docs/dashboard-demo.png)
 
+## Screenshots
+
+| Monthly & Weekly Views | Expanded Meter History & Bills |
+| :---: | :---: |
+| ![Monthly and Weekly Views](docs/demo-weekly-monthly.png) | ![Meter History and Bills Drawer](docs/demo-drawers.png) |
+
+| Dark Theme & Daily View | Unread Alerts Modal |
+| :---: | :---: |
+| ![Dark Theme and Daily View](docs/demo-dark.png) | ![Unread Alerts Modal](docs/demo-alerts-modal.png) |
+
 ## Features
 - **Built-in sidebar dashboard (`⚡ MyJPS`):** Automatically discovers every linked JPS account with live outage, clickable unread alerts (**Mark as read**), a manual **Refresh** button, and a **16-theme picker** (defaulting to JPS **Light** / **Dark**). Can be toggled on/off anytime from **Configure**.
 - **Interactive usage chart (`myjps-card`):** Defaults to **Hourly (Today)** with switching between **Hourly**, **Daily**, **Weekly**, and **Monthly**, custom frosted calendar & year picker, `<` / `>` step navigation (`1 day` / `1 week` / `1 year`), zero-filled intervals with **Week-of-month** labels and full bar x-axis labels, and floating tooltips with `~JMD` cost per bar.

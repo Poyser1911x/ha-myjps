@@ -52,6 +52,37 @@
         usageValue: v,
       }));
 
+    const makeDaily = (values) =>
+      values.map((v, i) => {
+        const d = new Date(today.getTime() - (values.length - 1 - i) * 86400000);
+        return { readDate: `${isoDate(d)}T00:00:00`, usageValue: v };
+      });
+
+    const makeWeekly = (values) => {
+      const day = today.getDay();
+      const diff = day === 0 ? -6 : 1 - day;
+      const thisMon = new Date(today);
+      thisMon.setDate(today.getDate() + diff);
+      return values.map((v, i) => {
+        const d = new Date(thisMon);
+        d.setDate(thisMon.getDate() - (values.length - 1 - i) * 7);
+        return { readDate: `${isoDate(d)}T00:00:00`, usageValue: v };
+      });
+    };
+
+    const makeMonthly = (values) =>
+      values.map((v, m) => ({
+        intervalStartTime: `${today.getFullYear()}-${String(m + 1).padStart(2, "0")}-10T00:00:00`,
+        usage: v,
+      }));
+
+    const dailyMain = [12.4, 14.1, 11.8, 15.6, 13.9, 12.2, 16.4, 14.8, 13.1, 12.9, 8.5];
+    const dailyGuest = [5.1, 6.2, 4.9, 5.8, 6.4, 5.3, 4.7, 6.0, 5.5, 5.2, 4.1];
+    const weeklyMain = [86.4, 92.1, 88.5, 95.3, 90.2, 84.7, 79.6, 52.8];
+    const weeklyGuest = [38.2, 41.5, 0, 39.8, 36.4, 0, 32.1, 18.9];
+    const monthlyMain = [392.4, 368.1, 345.8, 378.2, 412.6, 438.9, 456.3, 488.7, 512.4, 469.5, 412.5, 198.4];
+    const monthlyGuest = [165.2, 152.8, 148.4, 159.1, 174.3, 182.6, 194.2, 206.8, 215.1, 198.4, 173.8, 82.5];
+
     const makeBills = (count) =>
       Array.from({ length: count }, (_, i) => {
         const d = new Date(today.getFullYear(), today.getMonth() - i, 10);
@@ -148,13 +179,13 @@
         entity_id: `sensor.${prefix}_daily_usage`,
         state: String(cfg.hourly.reduce((a, b) => a + b, 0).toFixed(2)),
         last_updated: `${todayIso}T12:00:00Z`,
-        attributes: { daily_history: [] },
+        attributes: { daily_history: makeDaily(cfg.daily) },
       },
       [`sensor.${prefix}_last_billed_usage`]: {
         entity_id: `sensor.${prefix}_last_billed_usage`,
         state: String(cfg.lastBilledKwh),
         last_updated: `${todayIso}T12:00:00Z`,
-        attributes: { monthly_history: [] },
+        attributes: { monthly_history: makeMonthly(cfg.monthly) },
       },
       [`sensor.${prefix}_latest_bill_pdf`]: {
         entity_id: `sensor.${prefix}_latest_bill_pdf`,
@@ -187,6 +218,9 @@
         budget: 30000,
         lastBilledKwh: 412.5,
         hourly: hourlyMain,
+        daily: dailyMain,
+        weekly: weeklyMain,
+        monthly: monthlyMain,
         checks: [
           { request_date: `${todayIso}T09:15:00`, meter_number: "4100123", status: "Available", duration: "2s" },
           { request_date: `${todayIso}T06:00:00`, meter_number: "4100123", status: "Available", duration: "1s" },
@@ -205,6 +239,9 @@
         budget: 12000,
         lastBilledKwh: 173.8,
         hourly: hourlyGuest,
+        daily: dailyGuest,
+        weekly: weeklyGuest,
+        monthly: monthlyGuest,
         checks: [
           { request_date: `${todayIso}T10:30:00`, meter_number: "4100456", status: "Unreachable", duration: "10m 12s" },
           { request_date: `${todayIso}T07:15:00`, meter_number: "4100456", status: "Unreachable", duration: "10m 05s" },
@@ -254,38 +291,103 @@
     };
 
     const panel = document.getElementById("panel");
+    const params = new URLSearchParams(window.location.search);
+    const view = params.get("view") || "default";
+    const isStaticShot = params.has("static");
+
+    if (view === "dark") {
+      document.documentElement.style.setProperty("--primary-text-color", "#e8effa");
+      try { localStorage.setItem("myjps_theme", "jpsDark"); } catch (_) {}
+    } else if (isStaticShot) {
+      try { localStorage.setItem("myjps_theme", "jps"); } catch (_) {}
+    }
+
+    const usageByAcct = {
+      "100001-200001": {
+        Hourly: makeHourly(hourlyMain),
+        Daily: makeDaily(dailyMain),
+        Weekly: makeWeekly(weeklyMain),
+        Monthly: makeMonthly(monthlyMain).map((m) => ({ readDate: m.intervalStartTime, usageValue: m.usage })),
+      },
+      "100002-200002": {
+        Hourly: makeHourly(hourlyGuest),
+        Daily: makeDaily(dailyGuest),
+        Weekly: makeWeekly(weeklyGuest),
+        Monthly: makeMonthly(monthlyGuest).map((m) => ({ readDate: m.intervalStartTime, usageValue: m.usage })),
+      },
+    };
+
     panel.hass = {
       states,
       callService: async () => { },
-      callWS: async () => ({ response: { usage: [] } }),
+      callWS: async (msg) => {
+        const acct = msg?.service_data?.account_number || "100001-200001";
+        const iv = msg?.service_data?.interval_type || "Hourly";
+        return { response: { usage: usageByAcct[acct]?.[iv] || [] } };
+      },
     };
 
-      // Replace HA static path logo with relative local path for standalone preview.
-      requestAnimationFrame(() => {
-        const logo = panel.shadowRoot?.querySelector(".brand-logo");
-        if (logo) logo.src = "../custom_components/myjps/brand/icon.png";
-      });
+    // Replace HA static path logo with relative local path for standalone preview.
+    requestAnimationFrame(() => {
+      const logo = panel.shadowRoot?.querySelector(".brand-logo");
+      if (logo) logo.src = "../custom_components/myjps/brand/icon.png";
+    });
 
-    const isStaticShot = new URLSearchParams(window.location.search).has("static");
-    if (isStaticShot) {
+    const killAnims = () => {
+      if (!isStaticShot) return;
       const noAnim = document.createElement("style");
       noAnim.textContent = "*, *::before, *::after { animation: none !important; transition: none !important; }";
-      requestAnimationFrame(() => {
-        panel.shadowRoot?.appendChild(noAnim.cloneNode(true));
-        panel.shadowRoot?.querySelectorAll("myjps-card").forEach((c) => {
-          c.shadowRoot?.appendChild(noAnim.cloneNode(true));
-        });
+      panel.shadowRoot?.appendChild(noAnim.cloneNode(true));
+      panel.shadowRoot?.querySelectorAll("myjps-card").forEach((c) => {
+        c.shadowRoot?.appendChild(noAnim.cloneNode(true));
       });
-    }
+    };
 
-    // Pre-hover peak bar on Main Residence so screenshot shows the modern tooltip.
     requestAnimationFrame(() => {
+      killAnims();
       setTimeout(() => {
-        const card = panel.shadowRoot?.querySelector("myjps-card");
-        const groups = card?.shadowRoot?.querySelectorAll(".bar-group");
-        const peakGroup = groups?.[5];
-        if (peakGroup) peakGroup.dispatchEvent(new MouseEvent("mouseenter"));
-      }, isStaticShot ? 150 : 700);
+        const cards = panel.shadowRoot?.querySelectorAll("myjps-card") || [];
+        const mainCard = cards[0];
+        const guestCard = cards[1];
+        const switchInterval = (card, iv) => {
+          const sel = card?.shadowRoot?.querySelector("#intervalSel");
+          if (sel) {
+            sel.value = iv;
+            sel.dispatchEvent(new Event("change"));
+          }
+        };
+
+        if (view === "weekly-monthly") {
+          switchInterval(mainCard, "Monthly");
+          switchInterval(guestCard, "Weekly");
+          setTimeout(() => {
+            const g = guestCard?.shadowRoot?.querySelectorAll(".bar-group")?.[7];
+            if (g) g.dispatchEvent(new MouseEvent("mouseenter"));
+            killAnims();
+          }, 250);
+        } else if (view === "drawers") {
+          mainCard?.shadowRoot?.querySelector("#healthStrip")?.click();
+          guestCard?.shadowRoot?.querySelector("#btnBills")?.click();
+          setTimeout(killAnims, 250);
+        } else if (view === "dark") {
+          const darkOpt = panel.shadowRoot?.querySelector('[data-theme="jpsDark"]');
+          if (darkOpt) darkOpt.click();
+          switchInterval(mainCard, "Daily");
+          setTimeout(() => {
+            const g = mainCard?.shadowRoot?.querySelectorAll(".bar-group")?.[6];
+            if (g) g.dispatchEvent(new MouseEvent("mouseenter"));
+            killAnims();
+          }, 250);
+        } else if (view === "alerts") {
+          panel.shadowRoot?.querySelector("#btnAlerts")?.click();
+          setTimeout(killAnims, 200);
+        } else {
+          const groups = mainCard?.shadowRoot?.querySelectorAll(".bar-group");
+          const peakGroup = groups?.[5];
+          if (peakGroup) peakGroup.dispatchEvent(new MouseEvent("mouseenter"));
+          killAnims();
+        }
+      }, isStaticShot ? 180 : 700);
     });
   </script>
 </body>
