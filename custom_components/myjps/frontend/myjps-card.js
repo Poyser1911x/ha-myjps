@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v1.9.0)
+ * MyJPS Dashboard Card for Home Assistant (v1.9.4)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -226,7 +226,7 @@ class MyJPSCard extends HTMLElement {
           <div class="bill-viewer-body">
             ${
               mode === "pdf" && pdfUrl
-                ? `<iframe class="bill-iframe" src="${this._esc(pdfUrl)}#view=FitH" title="Bill PDF ${this._esc(date)}"></iframe>`
+                ? `<iframe class="bill-iframe" src="/api/myjps/bill_pdf?url=${encodeURIComponent(pdfUrl)}#view=FitH" title="Bill PDF ${this._esc(date)}"></iframe>`
                 : imageUrl
                 ? `<img class="bill-img" src="${this._esc(imageUrl)}" alt="Bill Image ${this._esc(date)}" />`
                 : `<div class="muted" style="padding:36px;text-align:center;">No preview available for this bill.</div>`

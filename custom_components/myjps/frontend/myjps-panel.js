@@ -1,12 +1,12 @@
 /**
- * Built-in MyJPS Sidebar Panel for Home Assistant (v1.9.3)
+ * Built-in MyJPS Sidebar Panel for Home Assistant (v1.9.4)
  *
  * Automatically discovers every MyJPS account from `hass.states` and renders
  * a responsive dashboard grid of <myjps-card> components with 21 grouped themes
  * via a `>` popout submenu, Lucide icons, live outage & clickable unread alerts.
  */
 
-import "./myjps-card.js?v=1.9.3";
+import "./myjps-card.js?v=1.9.4";
 
 const THEME_GROUPS = [
   {
@@ -548,7 +548,7 @@ class MyJPSPanel extends HTMLElement {
           <button class="menu-btn" id="btnMenu" aria-label="Open menu" title="Toggle sidebar">
             ${this._icon("menu", 20)}
           </button>
-          <img class="brand-logo" src="/myjps_static/icon.png?v=1.9.3" alt="MyJPS" />
+          <img class="brand-logo" src="/myjps_static/icon.png?v=1.9.4" alt="MyJPS" />
           <div>
             <h1>MyJPS Energy Dashboard</h1>
             <div class="sub">Auto-discovered accounts, live usage, billing &amp; meter checks</div>

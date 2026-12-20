@@ -6,6 +6,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from aiohttp import web
 import voluptuous as vol
 
 from homeassistant.components.frontend import (
@@ -13,7 +14,7 @@ from homeassistant.components.frontend import (
     async_register_built_in_panel,
     async_remove_panel,
 )
-from homeassistant.components.http import StaticPathConfig
+from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_PANELS_UPDATED
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
@@ -32,9 +33,9 @@ from .const import (
 )
 from .coordinator import MyJPSCoordinator
 
-CARD_URL = "/myjps_static/myjps-card.js?v=1.9.3"
+CARD_URL = "/myjps_static/myjps-card.js?v=1.9.4"
 CARD_PATH = Path(__file__).parent / "frontend" / "myjps-card.js"
-PANEL_URL = "/myjps_static/myjps-panel.js?v=1.9.3"
+PANEL_URL = "/myjps_static/myjps-panel.js?v=1.9.4"
 PANEL_PATH = Path(__file__).parent / "frontend" / "myjps-panel.js"
 ICON_PATH = Path(__file__).parent / "brand" / "icon.png"
 SERVICE_GET_USAGE_HISTORY = "get_usage_history"
@@ -65,6 +66,44 @@ MARK_READ_SCHEMA = vol.Schema(
 )
 
 
+class MyJPSBillPdfView(HomeAssistantView):
+    """Same-origin proxy for JPS bill PDFs so iframes bypass X-Frame-Options."""
+
+    url = "/api/myjps/bill_pdf"
+    name = "api:myjps:bill_pdf"
+    requires_auth = False
+
+    async def get(self, request: web.Request) -> web.Response:
+        hass: HomeAssistant = request.app["hass"]
+        target_url = request.query.get("url", "").strip()
+        if not target_url.startswith("https://uapi.myjps.net/"):
+            return web.Response(status=400, text="Invalid bill URL")
+
+        allowed_urls: set[str] = set()
+        for coord in (hass.data.get(DOMAIN) or {}).values():
+            for acct in (coord.data or {}).get("accounts", {}).values():
+                for bill in acct.get("bill_locations") or []:
+                    if bill.get("billPdfURL"):
+                        allowed_urls.add(str(bill["billPdfURL"]))
+
+        if target_url not in allowed_urls:
+            return web.Response(status=403, text="Bill URL not recognized")
+
+        session = async_get_clientsession(hass)
+        async with session.get(target_url, headers={"User-Agent": "okhttp/5.1.0"}) as resp:
+            if resp.status != 200:
+                return web.Response(status=resp.status, text="Failed to fetch bill PDF")
+            body = await resp.read()
+        return web.Response(
+            body=body,
+            content_type="application/pdf",
+            headers={
+                "Content-Disposition": "inline; filename=\"myjps-bill.pdf\"",
+                "Cache-Control": "private, max-age=300",
+            },
+        )
+
+
 async def _async_register_card(hass: HomeAssistant) -> None:
     """Serve the bundled MyJPS Lovelace card and panel assets."""
     if hass.data.get(f"{DOMAIN}_card_registered"):
@@ -76,6 +115,7 @@ async def _async_register_card(hass: HomeAssistant) -> None:
             StaticPathConfig("/myjps_static/icon.png", str(ICON_PATH), cache_headers=False),
         ]
     )
+    hass.http.register_view(MyJPSBillPdfView())
     add_extra_js_url(hass, CARD_URL)
     hass.data[f"{DOMAIN}_card_registered"] = True
 
