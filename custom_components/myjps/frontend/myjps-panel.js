@@ -1,173 +1,183 @@
 /**
- * Built-in MyJPS Sidebar Panel for Home Assistant (v1.8.0)
+ * Built-in MyJPS Sidebar Panel for Home Assistant (v1.9.0)
  *
  * Automatically discovers every MyJPS account from `hass.states` and renders
- * a responsive dashboard grid of <myjps-card> components with 10 curated themes,
- * Lucide icons, live outage & clickable unread alert chips.
+ * a responsive dashboard grid of <myjps-card> components with 21 grouped themes
+ * via a `>` popout submenu, Lucide icons, live outage & clickable unread alerts.
  */
 
-import "./myjps-card.js?v=1.8.0";
+import "./myjps-card.js?v=1.9.0";
+
+const THEME_GROUPS = [
+  {
+    id: "moody",
+    label: "Dark & Moody",
+    themes: ["midnight", "crimson", "violet", "obsidianRose", "royalPlum", "charcoal"],
+  },
+  {
+    id: "nature",
+    label: "Nature & Energy",
+    themes: ["emerald", "forestSage", "solar", "sunsetCoral", "arcticPine"],
+  },
+  {
+    id: "ocean",
+    label: "Ocean & Sky",
+    themes: ["ocean", "nordic", "abyssalCyan", "indigoNight", "stormSlate"],
+  },
+  {
+    id: "vibrant",
+    label: "Vibrant & Light",
+    themes: ["cyber", "synthwave", "mono", "warmSand", "light"],
+  },
+];
 
 const THEMES = {
   midnight: {
     label: "Midnight Teal",
-    bg: "#0d1117",
-    header: "#161b22",
-    card: "#161d26",
-    text: "#e6edf3",
-    muted: "#8b9bb0",
-    border: "rgba(148, 163, 184, 0.16)",
-    accent1: "#3cd2a5",
-    accent2: "#4e9cff",
-    ok: "#3cd2a5",
-    okBg: "rgba(60, 210, 165, 0.14)",
-    okBd: "rgba(60, 210, 165, 0.32)",
-    btnBg: "rgba(78, 156, 255, 0.14)",
-    btnBd: "rgba(78, 156, 255, 0.4)",
-  },
-  ocean: {
-    label: "Ocean Blue",
-    bg: "#07101f",
-    header: "#0c182c",
-    card: "#0f1e36",
-    text: "#e8f1ff",
-    muted: "#8aa4c8",
-    border: "rgba(56, 189, 248, 0.18)",
-    accent1: "#38bdf8",
-    accent2: "#6366f1",
-    ok: "#38bdf8",
-    okBg: "rgba(56, 189, 248, 0.14)",
-    okBd: "rgba(56, 189, 248, 0.32)",
-    btnBg: "rgba(99, 102, 241, 0.18)",
-    btnBd: "rgba(99, 102, 241, 0.45)",
-  },
-  emerald: {
-    label: "Emerald Energy",
-    bg: "#07140f",
-    header: "#0b1f17",
-    card: "#0e261d",
-    text: "#e7f7f0",
-    muted: "#87b0a0",
-    border: "rgba(16, 185, 129, 0.2)",
-    accent1: "#34d399",
-    accent2: "#10b981",
-    ok: "#34d399",
-    okBg: "rgba(52, 211, 153, 0.14)",
-    okBd: "rgba(52, 211, 153, 0.34)",
-    btnBg: "rgba(16, 185, 129, 0.18)",
-    btnBd: "rgba(16, 185, 129, 0.42)",
-  },
-  solar: {
-    label: "Solar Amber",
-    bg: "#14100a",
-    header: "#1e170e",
-    card: "#241c12",
-    text: "#fdf4e3",
-    muted: "#b8a382",
-    border: "rgba(245, 158, 11, 0.2)",
-    accent1: "#fbbf24",
-    accent2: "#f97316",
-    ok: "#fbbf24",
-    okBg: "rgba(251, 191, 36, 0.14)",
-    okBd: "rgba(251, 191, 36, 0.34)",
-    btnBg: "rgba(249, 115, 22, 0.18)",
-    btnBd: "rgba(249, 115, 22, 0.45)",
-  },
-  violet: {
-    label: "Violet Dusk",
-    bg: "#110d1b",
-    header: "#191328",
-    card: "#1f1731",
-    text: "#f3efff",
-    muted: "#a296be",
-    border: "rgba(167, 139, 250, 0.2)",
-    accent1: "#a78bfa",
-    accent2: "#ec4899",
-    ok: "#a78bfa",
-    okBg: "rgba(167, 139, 250, 0.15)",
-    okBd: "rgba(167, 139, 250, 0.36)",
-    btnBg: "rgba(236, 72, 153, 0.16)",
-    btnBd: "rgba(236, 72, 153, 0.42)",
+    bg: "#0d1117", header: "#161b22", card: "#161d26", text: "#e6edf3", muted: "#8b9bb0",
+    border: "rgba(148, 163, 184, 0.16)", accent1: "#3cd2a5", accent2: "#4e9cff",
+    ok: "#3cd2a5", okBg: "rgba(60, 210, 165, 0.14)", okBd: "rgba(60, 210, 165, 0.32)",
+    btnBg: "rgba(78, 156, 255, 0.14)", btnBd: "rgba(78, 156, 255, 0.4)",
   },
   crimson: {
     label: "Crimson Pulse",
-    bg: "#140b0e",
-    header: "#1e1116",
-    card: "#26141b",
-    text: "#ffeff2",
-    muted: "#ba94a0",
-    border: "rgba(244, 63, 94, 0.22)",
-    accent1: "#fb7185",
-    accent2: "#f43f5e",
-    ok: "#3cd2a5",
-    okBg: "rgba(60, 210, 165, 0.14)",
-    okBd: "rgba(60, 210, 165, 0.32)",
-    btnBg: "rgba(244, 63, 94, 0.16)",
-    btnBd: "rgba(244, 63, 94, 0.42)",
+    bg: "#140b0e", header: "#1e1116", card: "#26141b", text: "#ffeff2", muted: "#ba94a0",
+    border: "rgba(244, 63, 94, 0.22)", accent1: "#fb7185", accent2: "#f43f5e",
+    ok: "#3cd2a5", okBg: "rgba(60, 210, 165, 0.14)", okBd: "rgba(60, 210, 165, 0.32)",
+    btnBg: "rgba(244, 63, 94, 0.16)", btnBd: "rgba(244, 63, 94, 0.42)",
+  },
+  violet: {
+    label: "Violet Dusk",
+    bg: "#110d1b", header: "#191328", card: "#1f1731", text: "#f3efff", muted: "#a296be",
+    border: "rgba(167, 139, 250, 0.2)", accent1: "#a78bfa", accent2: "#ec4899",
+    ok: "#a78bfa", okBg: "rgba(167, 139, 250, 0.15)", okBd: "rgba(167, 139, 250, 0.36)",
+    btnBg: "rgba(236, 72, 153, 0.16)", btnBd: "rgba(236, 72, 153, 0.42)",
+  },
+  obsidianRose: {
+    label: "Obsidian Rose",
+    bg: "#0f0d10", header: "#17131a", card: "#1e1822", text: "#f9eef4", muted: "#aa96a3",
+    border: "rgba(232, 121, 249, 0.2)", accent1: "#f472b6", accent2: "#e879f9",
+    ok: "#34d399", okBg: "rgba(52, 211, 153, 0.14)", okBd: "rgba(52, 211, 153, 0.32)",
+    btnBg: "rgba(244, 114, 182, 0.16)", btnBd: "rgba(244, 114, 182, 0.42)",
+  },
+  royalPlum: {
+    label: "Royal Plum",
+    bg: "#130b19", header: "#1c1124", card: "#24162f", text: "#f7ecff", muted: "#b29bc5",
+    border: "rgba(192, 132, 252, 0.22)", accent1: "#c084fc", accent2: "#fbbf24",
+    ok: "#c084fc", okBg: "rgba(192, 132, 252, 0.15)", okBd: "rgba(192, 132, 252, 0.35)",
+    btnBg: "rgba(192, 132, 252, 0.18)", btnBd: "rgba(192, 132, 252, 0.42)",
+  },
+  charcoal: {
+    label: "Deep Charcoal",
+    bg: "#121212", header: "#1a1a1a", card: "#212121", text: "#f3f4f6", muted: "#9ca3af",
+    border: "rgba(255, 255, 255, 0.11)", accent1: "#60a5fa", accent2: "#34d399",
+    ok: "#34d399", okBg: "rgba(52, 211, 153, 0.14)", okBd: "rgba(52, 211, 153, 0.32)",
+    btnBg: "rgba(96, 165, 250, 0.15)", btnBd: "rgba(96, 165, 250, 0.4)",
+  },
+  emerald: {
+    label: "Emerald Energy",
+    bg: "#07140f", header: "#0b1f17", card: "#0e261d", text: "#e7f7f0", muted: "#87b0a0",
+    border: "rgba(16, 185, 129, 0.2)", accent1: "#34d399", accent2: "#10b981",
+    ok: "#34d399", okBg: "rgba(52, 211, 153, 0.14)", okBd: "rgba(52, 211, 153, 0.34)",
+    btnBg: "rgba(16, 185, 129, 0.18)", btnBd: "rgba(16, 185, 129, 0.42)",
+  },
+  forestSage: {
+    label: "Forest Sage",
+    bg: "#0f1512", header: "#151d19", card: "#1b2620", text: "#e9f2ed", muted: "#92a99d",
+    border: "rgba(134, 239, 172, 0.16)", accent1: "#86efac", accent2: "#4ade80",
+    ok: "#86efac", okBg: "rgba(134, 239, 172, 0.13)", okBd: "rgba(134, 239, 172, 0.3)",
+    btnBg: "rgba(74, 222, 128, 0.14)", btnBd: "rgba(74, 222, 128, 0.36)",
+  },
+  solar: {
+    label: "Solar Amber",
+    bg: "#14100a", header: "#1e170e", card: "#241c12", text: "#fdf4e3", muted: "#b8a382",
+    border: "rgba(245, 158, 11, 0.2)", accent1: "#fbbf24", accent2: "#f97316",
+    ok: "#fbbf24", okBg: "rgba(251, 191, 36, 0.14)", okBd: "rgba(251, 191, 36, 0.34)",
+    btnBg: "rgba(249, 115, 22, 0.18)", btnBd: "rgba(249, 115, 22, 0.45)",
+  },
+  sunsetCoral: {
+    label: "Sunset Coral",
+    bg: "#170e0d", header: "#211413", card: "#2a1917", text: "#fff1ee", muted: "#bf9d96",
+    border: "rgba(251, 113, 133, 0.2)", accent1: "#fb923c", accent2: "#f43f5e",
+    ok: "#fb923c", okBg: "rgba(251, 146, 60, 0.14)", okBd: "rgba(251, 146, 60, 0.34)",
+    btnBg: "rgba(244, 63, 94, 0.16)", btnBd: "rgba(244, 63, 94, 0.4)",
+  },
+  arcticPine: {
+    label: "Arctic Pine",
+    bg: "#081414", header: "#0c1d1d", card: "#102626", text: "#e4f7f7", muted: "#7faaaa",
+    border: "rgba(45, 212, 191, 0.2)", accent1: "#2dd4bf", accent2: "#14b8a6",
+    ok: "#2dd4bf", okBg: "rgba(45, 212, 191, 0.14)", okBd: "rgba(45, 212, 191, 0.34)",
+    btnBg: "rgba(20, 184, 166, 0.16)", btnBd: "rgba(20, 184, 166, 0.4)",
+  },
+  ocean: {
+    label: "Ocean Blue",
+    bg: "#07101f", header: "#0c182c", card: "#0f1e36", text: "#e8f1ff", muted: "#8aa4c8",
+    border: "rgba(56, 189, 248, 0.18)", accent1: "#38bdf8", accent2: "#6366f1",
+    ok: "#38bdf8", okBg: "rgba(56, 189, 248, 0.14)", okBd: "rgba(56, 189, 248, 0.32)",
+    btnBg: "rgba(99, 102, 241, 0.18)", btnBd: "rgba(99, 102, 241, 0.45)",
   },
   nordic: {
     label: "Nordic Frost",
-    bg: "#242933",
-    header: "#2e3440",
-    card: "#343b49",
-    text: "#eceff4",
-    muted: "#aeb7c6",
-    border: "rgba(136, 192, 208, 0.22)",
-    accent1: "#88c0d0",
-    accent2: "#5e81ac",
-    ok: "#a3be8c",
-    okBg: "rgba(163, 190, 140, 0.16)",
-    okBd: "rgba(163, 190, 140, 0.36)",
-    btnBg: "rgba(136, 192, 208, 0.16)",
-    btnBd: "rgba(136, 192, 208, 0.4)",
+    bg: "#242933", header: "#2e3440", card: "#343b49", text: "#eceff4", muted: "#aeb7c6",
+    border: "rgba(136, 192, 208, 0.22)", accent1: "#88c0d0", accent2: "#5e81ac",
+    ok: "#a3be8c", okBg: "rgba(163, 190, 140, 0.16)", okBd: "rgba(163, 190, 140, 0.36)",
+    btnBg: "rgba(136, 192, 208, 0.16)", btnBd: "rgba(136, 192, 208, 0.4)",
+  },
+  abyssalCyan: {
+    label: "Abyssal Cyan",
+    bg: "#06131a", header: "#091c26", card: "#0c2533", text: "#e2f6ff", muted: "#7aa5b8",
+    border: "rgba(34, 211, 238, 0.2)", accent1: "#22d3ee", accent2: "#0ea5e9",
+    ok: "#22d3ee", okBg: "rgba(34, 211, 238, 0.14)", okBd: "rgba(34, 211, 238, 0.32)",
+    btnBg: "rgba(14, 165, 233, 0.18)", btnBd: "rgba(14, 165, 233, 0.42)",
+  },
+  indigoNight: {
+    label: "Indigo Night",
+    bg: "#0b0d1f", header: "#11142e", card: "#161a3b", text: "#eceeff", muted: "#9298c4",
+    border: "rgba(129, 140, 248, 0.2)", accent1: "#818cf8", accent2: "#38bdf8",
+    ok: "#818cf8", okBg: "rgba(129, 140, 248, 0.15)", okBd: "rgba(129, 140, 248, 0.35)",
+    btnBg: "rgba(129, 140, 248, 0.18)", btnBd: "rgba(129, 140, 248, 0.42)",
+  },
+  stormSlate: {
+    label: "Storm Slate",
+    bg: "#0f172a", header: "#162036", card: "#1e293b", text: "#f1f5f9", muted: "#94a3b8",
+    border: "rgba(148, 163, 184, 0.18)", accent1: "#38bdf8", accent2: "#818cf8",
+    ok: "#34d399", okBg: "rgba(52, 211, 153, 0.14)", okBd: "rgba(52, 211, 153, 0.32)",
+    btnBg: "rgba(56, 189, 248, 0.14)", btnBd: "rgba(56, 189, 248, 0.38)",
   },
   cyber: {
     label: "Cyber Lime",
-    bg: "#0b0f0c",
-    header: "#111813",
-    card: "#151f18",
-    text: "#f0fdf4",
-    muted: "#8ea894",
-    border: "rgba(132, 204, 22, 0.2)",
-    accent1: "#a3e635",
-    accent2: "#22d3ee",
-    ok: "#a3e635",
-    okBg: "rgba(163, 230, 53, 0.14)",
-    okBd: "rgba(163, 230, 53, 0.34)",
-    btnBg: "rgba(34, 211, 238, 0.15)",
-    btnBd: "rgba(34, 211, 238, 0.4)",
+    bg: "#0b0f0c", header: "#111813", card: "#151f18", text: "#f0fdf4", muted: "#8ea894",
+    border: "rgba(132, 204, 22, 0.2)", accent1: "#a3e635", accent2: "#22d3ee",
+    ok: "#a3e635", okBg: "rgba(163, 230, 53, 0.14)", okBd: "rgba(163, 230, 53, 0.34)",
+    btnBg: "rgba(34, 211, 238, 0.15)", btnBd: "rgba(34, 211, 238, 0.4)",
+  },
+  synthwave: {
+    label: "Synthwave Neon",
+    bg: "#120921", header: "#1b0e30", card: "#22123d", text: "#f8e8ff", muted: "#b392c7",
+    border: "rgba(244, 114, 182, 0.24)", accent1: "#f472b6", accent2: "#22d3ee",
+    ok: "#22d3ee", okBg: "rgba(34, 211, 238, 0.14)", okBd: "rgba(34, 211, 238, 0.36)",
+    btnBg: "rgba(244, 114, 182, 0.18)", btnBd: "rgba(244, 114, 182, 0.45)",
   },
   mono: {
     label: "Monochrome Pro",
-    bg: "#0a0a0b",
-    header: "#121214",
-    card: "#18181b",
-    text: "#fafafa",
-    muted: "#a1a1aa",
-    border: "rgba(255, 255, 255, 0.12)",
-    accent1: "#e4e4e7",
-    accent2: "#71717a",
-    ok: "#e4e4e7",
-    okBg: "rgba(228, 228, 231, 0.12)",
-    okBd: "rgba(228, 228, 231, 0.28)",
-    btnBg: "rgba(228, 228, 231, 0.12)",
-    btnBd: "rgba(228, 228, 231, 0.3)",
+    bg: "#0a0a0b", header: "#121214", card: "#18181b", text: "#fafafa", muted: "#a1a1aa",
+    border: "rgba(255, 255, 255, 0.12)", accent1: "#e4e4e7", accent2: "#71717a",
+    ok: "#e4e4e7", okBg: "rgba(228, 228, 231, 0.12)", okBd: "rgba(228, 228, 231, 0.28)",
+    btnBg: "rgba(228, 228, 231, 0.12)", btnBd: "rgba(228, 228, 231, 0.3)",
+  },
+  warmSand: {
+    label: "Warm Sand",
+    bg: "#f5f0e8", header: "#fbf8f3", card: "#ffffff", text: "#2c241b", muted: "#7c6b57",
+    border: "rgba(44, 36, 27, 0.12)", accent1: "#d97706", accent2: "#ea580c",
+    ok: "#059669", okBg: "rgba(16, 185, 129, 0.12)", okBd: "rgba(16, 185, 129, 0.28)",
+    btnBg: "rgba(217, 119, 6, 0.1)", btnBd: "rgba(217, 119, 6, 0.35)",
   },
   light: {
     label: "Clean Light",
-    bg: "#f1f5f9",
-    header: "#ffffff",
-    card: "#ffffff",
-    text: "#0f172a",
-    muted: "#64748b",
-    border: "rgba(15, 23, 42, 0.12)",
-    accent1: "#10b981",
-    accent2: "#0284c7",
-    ok: "#059669",
-    okBg: "rgba(16, 185, 129, 0.12)",
-    okBd: "rgba(16, 185, 129, 0.3)",
-    btnBg: "rgba(2, 132, 199, 0.1)",
-    btnBd: "rgba(2, 132, 199, 0.35)",
+    bg: "#f1f5f9", header: "#ffffff", card: "#ffffff", text: "#0f172a", muted: "#64748b",
+    border: "rgba(15, 23, 42, 0.12)", accent1: "#10b981", accent2: "#0284c7",
+    ok: "#059669", okBg: "rgba(16, 185, 129, 0.12)", okBd: "rgba(16, 185, 129, 0.3)",
+    btnBg: "rgba(2, 132, 199, 0.1)", btnBd: "rgba(2, 132, 199, 0.35)",
   },
 };
 
@@ -180,6 +190,7 @@ class MyJPSPanel extends HTMLElement {
     this._lastChipsHtml = "";
     this._alertsOpen = false;
     this._themeMenuOpen = false;
+    this._activeGroup = null;
     try {
       const saved = localStorage.getItem("myjps_theme");
       this._themeId = saved && THEMES[saved] ? saved : "midnight";
@@ -196,6 +207,7 @@ class MyJPSPanel extends HTMLElement {
       bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
       palette: '<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>',
       check: '<polyline points="20 6 9 17 4 12"/>',
+      chevRight: '<polyline points="9 18 15 12 9 6"/>',
       x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
     };
     return `<svg class="lucide" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || ""}</svg>`;
@@ -231,6 +243,8 @@ class MyJPSPanel extends HTMLElement {
     this.shadowRoot.querySelectorAll(".theme-opt").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.theme === this._themeId);
     });
+    const activeLabel = this.shadowRoot.getElementById("activeThemeLabel");
+    if (activeLabel) activeLabel.textContent = t.label;
   }
 
   set hass(hass) {
@@ -274,16 +288,33 @@ class MyJPSPanel extends HTMLElement {
   }
 
   _initLayout() {
-    const themeOptsHtml = Object.entries(THEMES)
-      .map(
-        ([id, t]) => `
-        <button class="theme-opt ${id === this._themeId ? "active" : ""}" data-theme="${id}">
-          <span class="swatch" style="background:linear-gradient(135deg, ${t.accent1}, ${t.accent2})"></span>
-          <span class="theme-name">${t.label}</span>
-          <span class="theme-check">${this._icon("check", 13)}</span>
-        </button>`
-      )
-      .join("");
+    const groupsHtml = THEME_GROUPS.map((g) => {
+      const sample = THEMES[g.themes[0]];
+      const sample2 = THEMES[g.themes[1]] || sample;
+      const itemsHtml = g.themes
+        .map((id) => {
+          const t = THEMES[id];
+          return `
+            <button class="theme-opt ${id === this._themeId ? "active" : ""}" data-theme="${id}">
+              <span class="swatch" style="background:linear-gradient(135deg, ${t.accent1}, ${t.accent2})"></span>
+              <span class="theme-name">${t.label}</span>
+              <span class="theme-check">${this._icon("check", 13)}</span>
+            </button>`;
+        })
+        .join("");
+      return `
+        <div class="group-row" data-group="${g.id}">
+          <span class="group-dots">
+            <span class="dot-sm" style="background:${sample.accent1}"></span>
+            <span class="dot-sm" style="background:${sample2.accent2}"></span>
+          </span>
+          <span class="group-label">${g.label}</span>
+          <span class="group-count">${g.themes.length}</span>
+          ${this._icon("chevRight", 13)}
+          <div class="submenu">${itemsHtml}</div>
+        </div>
+      `;
+    }).join("");
 
     this.shadowRoot.innerHTML = `
       <style>
@@ -340,7 +371,7 @@ class MyJPSPanel extends HTMLElement {
         .theme-wrap { position: relative; }
         .theme-menu {
           position: absolute; right: 0; top: calc(100% + 8px); z-index: 50;
-          width: 220px; padding: 6px;
+          width: 224px; padding: 6px;
           background: var(--card-background-color, #161d26);
           border: 1px solid var(--divider-color, rgba(148,163,184,0.22));
           border-radius: 14px;
@@ -348,6 +379,41 @@ class MyJPSPanel extends HTMLElement {
           animation: modalPop 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
         }
         .theme-menu[hidden] { display: none; }
+        .theme-menu-head {
+          padding: 6px 10px 8px; font-size: 0.7rem; font-weight: 700;
+          text-transform: uppercase; letter-spacing: 0.05em;
+          color: var(--secondary-text-color);
+          border-bottom: 1px solid var(--divider-color, rgba(148,163,184,0.14));
+          margin-bottom: 4px;
+          display: flex; justify-content: space-between;
+        }
+        .group-row {
+          position: relative; display: flex; align-items: center; gap: 9px;
+          padding: 9px 10px; border-radius: 9px; cursor: pointer;
+          font-size: 0.82rem; font-weight: 600;
+          color: var(--primary-text-color);
+          transition: background 0.12s ease;
+        }
+        .group-row:hover, .group-row.open { background: rgba(148,163,184,0.14); }
+        .group-dots { display: inline-flex; align-items: center; }
+        .dot-sm { width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.25); }
+        .dot-sm + .dot-sm { margin-left: -4px; }
+        .group-label { flex: 1; }
+        .group-count { font-size: 0.7rem; color: var(--secondary-text-color); font-weight: 500; }
+        .submenu {
+          display: none; position: absolute; right: calc(100% + 8px); top: -6px;
+          width: 214px; padding: 6px;
+          background: var(--card-background-color, #161d26);
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.22));
+          border-radius: 14px;
+          box-shadow: 0 18px 42px rgba(0, 0, 0, 0.4);
+          animation: modalPop 0.14s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .group-row:hover > .submenu, .group-row.open > .submenu { display: block; }
+        @media (max-width: 640px) {
+          .submenu { position: static; width: 100%; margin-top: 6px; box-shadow: none; }
+          .group-row { flex-wrap: wrap; }
+        }
         .theme-opt {
           width: 100%; display: flex; align-items: center; gap: 10px;
           padding: 8px 10px; border: none; border-radius: 9px;
@@ -459,8 +525,11 @@ class MyJPSPanel extends HTMLElement {
         <div class="right-bar">
           <div class="chips" id="chips"></div>
           <div class="theme-wrap">
-            <button class="chip" id="btnTheme" title="Switch theme">${this._icon("palette", 14)}Theme</button>
-            <div class="theme-menu" id="themeMenu" hidden>${themeOptsHtml}</div>
+            <button class="chip" id="btnTheme" title="Switch theme">${this._icon("palette", 14)}<span id="activeThemeLabel">Theme</span></button>
+            <div class="theme-menu" id="themeMenu" hidden>
+              <div class="theme-menu-head"><span>Themes</span><span>${Object.keys(THEMES).length}</span></div>
+              ${groupsHtml}
+            </div>
           </div>
         </div>
       </div>
@@ -486,18 +555,29 @@ class MyJPSPanel extends HTMLElement {
         this._themeMenuOpen = !this._themeMenuOpen;
         themeMenu.hidden = !this._themeMenuOpen;
       });
+      themeMenu.querySelectorAll(".group-row").forEach((row) => {
+        row.addEventListener("click", (e) => {
+          if (e.target.closest(".theme-opt")) return;
+          e.stopPropagation();
+          const wasOpen = row.classList.contains("open");
+          themeMenu.querySelectorAll(".group-row").forEach((r) => r.classList.remove("open"));
+          if (!wasOpen) row.classList.add("open");
+        });
+      });
       themeMenu.querySelectorAll(".theme-opt").forEach((opt) => {
         opt.addEventListener("click", (e) => {
           e.stopPropagation();
           this._applyTheme(opt.dataset.theme);
           this._themeMenuOpen = false;
           themeMenu.hidden = true;
+          themeMenu.querySelectorAll(".group-row").forEach((r) => r.classList.remove("open"));
         });
       });
       this.shadowRoot.addEventListener("click", () => {
         if (this._themeMenuOpen) {
           this._themeMenuOpen = false;
           themeMenu.hidden = true;
+          themeMenu.querySelectorAll(".group-row").forEach((r) => r.classList.remove("open"));
         }
       });
     }

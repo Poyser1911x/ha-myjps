@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v1.8.0)
+ * MyJPS Dashboard Card for Home Assistant (v1.9.0)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -30,6 +30,7 @@ class MyJPSCard extends HTMLElement {
     this._toast = null;
     this._toastTimer = null;
     this._detailModal = null;
+    this._billModal = null;
     this._error = "";
     this._lastFetchKey = "";
     if (!this.shadowRoot) {
@@ -78,6 +79,7 @@ class MyJPSCard extends HTMLElement {
       this._checking ? "1" : "0",
       this._toast ? `${this._toast.type}|${this._toast.title}|${this._toast.msg}` : "",
       this._detailModal ? `${this._detailModal.loading ? "L" : "D"}|${this._detailModal.requestId}|${this._detailModal.error || ""}` : "",
+      this._billModal ? `${this._billModal.date}|${this._billModal.mode}` : "",
       this._error,
       this._lastFetchKey,
       this._liveSeries ? this._liveSeries.length : "null",
@@ -183,6 +185,56 @@ class MyJPSCard extends HTMLElement {
   _closeCheckDetails() {
     this._detailModal = null;
     this._render();
+  }
+
+  _openBillModal(dateStr, pdfUrl, imageUrl, mode = "pdf") {
+    const resolvedMode =
+      mode === "pdf" && pdfUrl ? "pdf" : imageUrl ? "image" : "pdf";
+    this._billModal = {
+      date: dateStr,
+      pdfUrl: pdfUrl || "",
+      imageUrl: imageUrl || "",
+      mode: resolvedMode,
+    };
+    this._render();
+  }
+
+  _closeBillModal() {
+    this._billModal = null;
+    this._render();
+  }
+
+  _buildBillModalHtml() {
+    if (!this._billModal) return "";
+    const { date, pdfUrl, imageUrl, mode } = this._billModal;
+    const activeUrl = mode === "pdf" ? pdfUrl : imageUrl;
+    return `
+      <div class="detail-backdrop" id="billBackdrop">
+        <div class="detail-modal bill-viewer-modal" role="dialog" aria-label="Bill Quick View">
+          <div class="detail-head">
+            <h3>${this._icon("fileText", 16)}Bill — ${this._fmtDate(date)}</h3>
+            <div class="bill-modal-actions">
+              ${pdfUrl && imageUrl ? `
+                <div class="bill-tabs">
+                  <button class="bill-tab ${mode === "pdf" ? "active" : ""}" data-bill-mode="pdf">PDF</button>
+                  <button class="bill-tab ${mode === "image" ? "active" : ""}" data-bill-mode="image">Image</button>
+                </div>` : ""}
+              ${activeUrl ? `<a class="detail-close" href="${this._esc(activeUrl)}" target="_blank" rel="noopener">${this._icon("extLink", 13)}Open</a>` : ""}
+              <button class="detail-close" id="billClose">${this._icon("x", 14)}Close</button>
+            </div>
+          </div>
+          <div class="bill-viewer-body">
+            ${
+              mode === "pdf" && pdfUrl
+                ? `<iframe class="bill-iframe" src="${this._esc(pdfUrl)}#view=FitH" title="Bill PDF ${this._esc(date)}"></iframe>`
+                : imageUrl
+                ? `<img class="bill-img" src="${this._esc(imageUrl)}" alt="Bill Image ${this._esc(date)}" />`
+                : `<div class="muted" style="padding:36px;text-align:center;">No preview available for this bill.</div>`
+            }
+          </div>
+        </div>
+      </div>
+    `;
   }
 
   _buildDetailModalHtml() {
@@ -299,6 +351,7 @@ class MyJPSCard extends HTMLElement {
       x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
       extLink: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
       checkCircle: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+      eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
       wifiOff: '<line x1="2" y1="2" x2="22" y2="22"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 4.17-2.65"/><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/><path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"/><path d="M5 13a10 10 0 0 1 5.24-2.76"/><line x1="12" y1="20" x2="12.01" y2="20"/>',
     };
     const body = paths[name] || "";
@@ -790,6 +843,40 @@ class MyJPSCard extends HTMLElement {
         }
         button.act:hover { filter: brightness(1.12); }
         .bill-links a { display: inline-flex; align-items: center; gap: 3px; color: var(--mj-accent-2, #4e9cff); text-decoration: none; font-weight: 600; margin-left: 14px; font-size: 0.8rem; cursor: pointer; }
+        .quick-view-btn {
+          display: inline-flex; align-items: center; gap: 4px;
+          background: var(--mj-btn-bg, rgba(78,156,255,0.14));
+          border: 1px solid var(--mj-btn-bd, rgba(78,156,255,0.36));
+          color: var(--primary-text-color);
+          border-radius: 999px; padding: 3px 10px;
+          font-size: 0.72rem; font-weight: 600; font-family: inherit;
+          cursor: pointer; transition: filter 0.14s ease, transform 0.1s ease;
+        }
+        .quick-view-btn:hover { filter: brightness(1.18); }
+        .quick-view-btn:active { transform: scale(0.95); }
+        .bill-viewer-modal { max-width: 920px; width: 94vw; height: 86vh; max-height: 86vh; }
+        .bill-modal-actions { display: flex; align-items: center; gap: 8px; }
+        .bill-tabs {
+          display: inline-flex; background: rgba(148,163,184,0.12);
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.2));
+          border-radius: 8px; padding: 2px;
+        }
+        .bill-tab {
+          background: transparent; border: none; color: var(--secondary-text-color);
+          font-size: 0.74rem; font-weight: 600; font-family: inherit;
+          padding: 4px 10px; border-radius: 6px; cursor: pointer;
+        }
+        .bill-tab.active {
+          background: var(--mj-accent-2, #4e9cff); color: #0b1117;
+        }
+        .bill-viewer-body {
+          flex: 1; background: rgba(0, 0, 0, 0.28);
+          display: flex; align-items: center; justify-content: center;
+          overflow: auto; min-height: 0;
+        }
+        .bill-iframe { width: 100%; height: 100%; border: none; background: #fff; }
+        .bill-img { max-width: 100%; max-height: 100%; object-fit: contain; padding: 12px; }
+        a.detail-close { text-decoration: none; }
         .chart-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
         .interval-select {
           appearance: none; -webkit-appearance: none;
@@ -1165,6 +1252,7 @@ class MyJPSCard extends HTMLElement {
                 <div class="bill-row">
                   <span>${this._fmtDate(b.billDate)}</span>
                   <span class="bill-links">
+                    ${(b.billPdfURL || b.billImageUrl) ? `<button class="quick-view-btn" data-qv-date="${this._esc(b.billDate || "")}" data-qv-pdf="${this._esc(b.billPdfURL || "")}" data-qv-img="${this._esc(b.billImageUrl || "")}" title="Quick view bill">${this._icon("eye", 12)}Quick View</button>` : ""}
                     ${b.billPdfURL ? `<a href="${b.billPdfURL}" target="_blank" rel="noopener">PDF${this._icon("extLink", 11)}</a>` : ""}
                     ${b.billImageUrl ? `<a href="${b.billImageUrl}" target="_blank" rel="noopener">Image${this._icon("extLink", 11)}</a>` : ""}
                   </span>
@@ -1175,6 +1263,7 @@ class MyJPSCard extends HTMLElement {
       }
       </ha-card>
       ${this._buildDetailModalHtml()}
+      ${this._buildBillModalHtml()}
     `;
 
     this.shadowRoot.querySelectorAll("[data-entity]").forEach((el) => {
@@ -1207,6 +1296,35 @@ class MyJPSCard extends HTMLElement {
     if (detailClose) {
       detailClose.addEventListener("click", () => this._closeCheckDetails());
     }
+
+    this.shadowRoot.querySelectorAll(".quick-view-btn").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this._openBillModal(
+          btn.getAttribute("data-qv-date"),
+          btn.getAttribute("data-qv-pdf"),
+          btn.getAttribute("data-qv-img"),
+          "pdf"
+        );
+      });
+    });
+    const billBackdrop = this.shadowRoot.getElementById("billBackdrop");
+    if (billBackdrop) {
+      billBackdrop.addEventListener("click", (e) => {
+        if (e.target === billBackdrop) this._closeBillModal();
+      });
+    }
+    const billClose = this.shadowRoot.getElementById("billClose");
+    if (billClose) {
+      billClose.addEventListener("click", () => this._closeBillModal());
+    }
+    this.shadowRoot.querySelectorAll(".bill-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        if (!this._billModal) return;
+        this._billModal.mode = tab.getAttribute("data-bill-mode");
+        this._render();
+      });
+    });
 
     const newTl = this.shadowRoot.querySelector(".timeline");
     if (newTl && prevTimelineScroll) newTl.scrollTop = prevTimelineScroll;
