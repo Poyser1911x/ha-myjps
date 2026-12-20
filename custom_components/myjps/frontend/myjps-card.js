@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v2.3.3)
+ * MyJPS Dashboard Card for Home Assistant (v2.3.4)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -33,6 +33,7 @@ class MyJPSCard extends HTMLElement {
     this._billModal = null;
     this._hasEntered = false;
     this._lastChartAnimKey = "";
+    this._animDrawer = "";
     this._slideDir = 0;
     this._calOpen = false;
     this._calYear = Number(this._date.slice(0, 4));
@@ -780,6 +781,9 @@ class MyJPSCard extends HTMLElement {
     if (!this.shadowRoot || !this._hass || !this._config) return;
     const isFirstPaint = !this._hasEntered;
     this._hasEntered = true;
+    const animChecks = this._animDrawer === "checks";
+    const animBills = this._animDrawer === "bills";
+    this._animDrawer = "";
     const prevTimelineScroll = this.shadowRoot.querySelector(".timeline")?.scrollTop || 0;
     const prevBillsScroll = this.shadowRoot.querySelector(".bills")?.scrollTop || 0;
     this._lastSig = sig !== undefined ? sig : this._computeSignature();
@@ -938,13 +942,6 @@ class MyJPSCard extends HTMLElement {
         .chart-wrap.slide-left { animation: chartSlideLeft 0.34s cubic-bezier(0.22, 1, 0.36, 1) both; }
         .chart-wrap.slide-right { animation: chartSlideRight 0.34s cubic-bezier(0.22, 1, 0.36, 1) both; }
         .chart-kpis.kpi-anim { animation: kpiPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
-        .tl-item, .bill-row { animation: rowIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
-        .tl-item:nth-child(2), .bill-row:nth-child(2) { animation-delay: 25ms; }
-        .tl-item:nth-child(3), .bill-row:nth-child(3) { animation-delay: 50ms; }
-        .tl-item:nth-child(4), .bill-row:nth-child(4) { animation-delay: 75ms; }
-        .tl-item:nth-child(5), .bill-row:nth-child(5) { animation-delay: 100ms; }
-        .tl-item:nth-child(6), .bill-row:nth-child(6) { animation-delay: 125ms; }
-        .tl-item:nth-child(n+7), .bill-row:nth-child(n+7) { animation-delay: 145ms; }
         .date-pill-wrap { position: relative; }
         .cal-popover {
           position: absolute; right: 0; top: calc(100% + 10px); z-index: 60;
@@ -1298,8 +1295,15 @@ class MyJPSCard extends HTMLElement {
           margin-top: 12px; padding-top: 12px;
           border-top: 1px solid var(--divider-color, rgba(148,163,184,0.16));
           max-height: 210px; overflow-y: auto;
-          animation: slideDown 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
         }
+        .timeline.drawer-anim { animation: slideDown 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .timeline.drawer-anim .tl-item { animation: rowIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .timeline.drawer-anim .tl-item:nth-child(2) { animation-delay: 25ms; }
+        .timeline.drawer-anim .tl-item:nth-child(3) { animation-delay: 50ms; }
+        .timeline.drawer-anim .tl-item:nth-child(4) { animation-delay: 75ms; }
+        .timeline.drawer-anim .tl-item:nth-child(5) { animation-delay: 100ms; }
+        .timeline.drawer-anim .tl-item:nth-child(6) { animation-delay: 125ms; }
+        .timeline.drawer-anim .tl-item:nth-child(n+7) { animation-delay: 145ms; }
         .tl-item { display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; align-items: start; padding: 7px 6px; margin: 0 -6px; border-radius: 8px; position: relative; transition: background 0.14s ease; }
         .tl-item.clickable { cursor: pointer; }
         .tl-item.clickable:hover { background: rgba(148,163,184,0.1); }
@@ -1421,8 +1425,15 @@ class MyJPSCard extends HTMLElement {
           background: rgba(148,163,184,0.06);
           border: 1px solid var(--divider-color, rgba(148,163,184,0.16));
           border-radius: 12px; padding: 2px 14px;
-          animation: slideDown 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
         }
+        .bills.drawer-anim { animation: slideDown 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .bills.drawer-anim .bill-row { animation: rowIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .bills.drawer-anim .bill-row:nth-child(2) { animation-delay: 25ms; }
+        .bills.drawer-anim .bill-row:nth-child(3) { animation-delay: 50ms; }
+        .bills.drawer-anim .bill-row:nth-child(4) { animation-delay: 75ms; }
+        .bills.drawer-anim .bill-row:nth-child(5) { animation-delay: 100ms; }
+        .bills.drawer-anim .bill-row:nth-child(6) { animation-delay: 125ms; }
+        .bills.drawer-anim .bill-row:nth-child(n+7) { animation-delay: 145ms; }
         .bill-row { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; font-size: 0.84rem; border-top: 1px solid var(--divider-color, rgba(148,163,184,0.14)); }
         .bill-row:first-child { border-top: none; }
         .bill-links a { color: #4e9cff; text-decoration: none; font-weight: 600; margin-left: 14px; font-size: 0.8rem; cursor: pointer; }
@@ -1447,7 +1458,7 @@ class MyJPSCard extends HTMLElement {
           </div>
           <div class="badges">
             ${outageOn ? `<span class="badge err tip-right" data-entity="${inOutage?.entity_id || ""}" data-tip="Active outage reported — click for history">${this._icon("alertTriangle", 12)}In Outage</span>` : `<span class="badge ok" data-entity="${inOutage?.entity_id || ""}" data-tip="No active outage — click for history">${this._icon("shieldCheck", 12)}Power OK</span>`}
-            <span class="badge tip-right ${meterOk ? "ok" : "warn"}" data-entity="${meter?.entity_id || ""}" data-tip="${meterOk ? "Meter responded — click for history" : "Ping timed out — doesn't mean power is off"}">${this._icon(meterOk ? "checkCircle" : "wifiOff", 12)}${this._esc(meterState)}</span>
+            <span class="badge tip-right ${meterOk ? "ok" : "warn"}" data-entity="${meter?.entity_id || ""}" data-tip="${meterOk ? "Meter responded — click for history" : "Ping timed out (doesn't mean power is off)"}">${this._icon(meterOk ? "checkCircle" : "wifiOff", 12)}${this._esc(meterState)}</span>
           </div>
         </div>
 
@@ -1525,7 +1536,7 @@ class MyJPSCard extends HTMLElement {
             </div>
           </div>
           ${this._checksOpen && checks.length
-        ? `<div class="timeline">${checks
+        ? `<div class="timeline ${animChecks ? "drawer-anim" : ""}">${checks
           .map(
             (c) => `
                 <div class="tl-item ${c.request_id ? "clickable" : ""}" ${c.request_id ? `data-req-id="${this._esc(c.request_id)}" data-req-date="${this._esc(c.request_date || "")}" title="Click to view check details"` : ""}>
@@ -1537,7 +1548,7 @@ class MyJPSCard extends HTMLElement {
                     <div class="tl-date">${this._fmtDateTime(c.request_date)}</div>
                     <div class="tl-meta">Meter ${this._esc(c.meter_number || "—")} • ${c.duration ? `Took ${this._esc(c.duration)}` : "In progress…"}</div>
                   </div>
-                  <span class="badge tip-left ${(c.status || "").toLowerCase() === "available" ? "ok" : "warn"}" data-tip="${(c.status || "").toLowerCase() === "available" ? "Meter responded to ping" : "Ping timed out — doesn't mean power is off"}">${this._esc(c.status || "—")}</span>
+                  <span class="badge tip-left ${(c.status || "").toLowerCase() === "available" ? "ok" : "warn"}" data-tip="${(c.status || "").toLowerCase() === "available" ? "Meter responded to ping" : "Ping timed out (doesn't mean power is off)"}">${this._esc(c.status || "—")}</span>
                 </div>`
           )
           .join("")}</div>`
@@ -1562,7 +1573,7 @@ class MyJPSCard extends HTMLElement {
       }
 
         ${this._billsOpen && bills.length
-        ? `<div class="bills">${bills
+        ? `<div class="bills ${animBills ? "drawer-anim" : ""}">${bills
           .map(
             (b) => `
                 <div class="bill-row">
@@ -1763,6 +1774,7 @@ class MyJPSCard extends HTMLElement {
     if (strip) {
       strip.addEventListener("click", () => {
         this._checksOpen = !this._checksOpen;
+        this._animDrawer = this._checksOpen ? "checks" : "";
         this._render();
       });
     }
@@ -1797,6 +1809,7 @@ class MyJPSCard extends HTMLElement {
     if (btnBills) {
       btnBills.addEventListener("click", () => {
         this._billsOpen = !this._billsOpen;
+        this._animDrawer = this._billsOpen ? "bills" : "";
         this._render();
       });
     }
