@@ -612,6 +612,15 @@ class MyJPSCard extends HTMLElement {
     }
   }
 
+  _mondayIso(iso) {
+    const d = new Date(`${String(iso).slice(0, 10)}T12:00:00`);
+    if (Number.isNaN(d.getTime())) return String(iso).slice(0, 10);
+    const day = d.getDay(); // 0=Sun, 1=Mon, ...
+    const diff = day === 0 ? -6 : 1 - day;
+    d.setDate(d.getDate() + diff);
+    return d.toISOString().slice(0, 10);
+  }
+
   _normalizeSeries(items, interval, dateIso) {
     if (interval === "Hourly") {
       const byHour = {};
@@ -628,42 +637,71 @@ class MyJPSCard extends HTMLElement {
       }));
     }
     if (interval === "Daily") {
-      return (items || []).map((i) => {
+      const [startIso, endIso] = this._dateRangeFor("Daily", dateIso);
+      const byDate = {};
+      (items || []).forEach((i) => {
         const d = (i.readDate || "").slice(0, 10);
-        return {
-          label: this._fmtDate(d),
-          short: this._fmtDateShort(d),
-          val: Number(i.usageValue || 0),
-        };
+        if (d) byDate[d] = (byDate[d] || 0) + Number(i.usageValue || 0);
       });
+      const out = [];
+      const cur = new Date(`${startIso}T12:00:00`);
+      const end = new Date(`${endIso}T12:00:00`);
+      while (cur <= end) {
+        const iso = cur.toISOString().slice(0, 10);
+        out.push({
+          label: this._fmtDate(iso),
+          short: this._fmtDateShort(iso),
+          val: byDate[iso] || 0,
+        });
+        cur.setDate(cur.getDate() + 1);
+      }
+      return out;
     }
     if (interval === "Weekly") {
-      return (items || []).map((i) => {
+      const byWeek = {};
+      (items || []).forEach((i) => {
         const d = (i.readDate || "").slice(0, 10);
-        const dt = new Date(`${d}T12:00:00`);
-        const wkOfMonth = Number.isNaN(dt.getTime()) ? null : Math.ceil(dt.getDate() / 7);
-        const mon = Number.isNaN(dt.getTime())
-          ? ""
-          : dt.toLocaleDateString("en-US", { month: "short" });
-        return {
-          label: wkOfMonth
-            ? `Week ${wkOfMonth} · ${this._fmtDateShort(d)}`
-            : `Wk ${this._fmtDateShort(d)}`,
-          short: wkOfMonth ? `${mon} Wk ${wkOfMonth}` : this._fmtDateShort(d),
-          val: Number(i.usageValue || 0),
-        };
+        if (!d) return;
+        const wkKey = this._mondayIso(d);
+        byWeek[wkKey] = (byWeek[wkKey] || 0) + Number(i.usageValue || 0);
       });
+      const endMon = new Date(`${this._mondayIso(dateIso)}T12:00:00`);
+      const out = [];
+      for (let idx = 7; idx >= 0; idx -= 1) {
+        const monDt = new Date(endMon);
+        monDt.setDate(endMon.getDate() - idx * 7);
+        const sunDt = new Date(monDt);
+        sunDt.setDate(monDt.getDate() + 6);
+        const monIso = monDt.toISOString().slice(0, 10);
+        const sunIso = sunDt.toISOString().slice(0, 10);
+        const wkOfMonth = Math.ceil(monDt.getDate() / 7);
+        const mon = monDt.toLocaleDateString("en-US", { month: "short" });
+        out.push({
+          label: `Week ${wkOfMonth} · ${this._fmtDateShort(monIso)} – ${this._fmtDateShort(sunIso)}`,
+          short: `${mon} Wk ${wkOfMonth}`,
+          val: byWeek[monIso] || 0,
+        });
+      }
+      return out;
     }
-    return (items || []).map((i) => {
+    const yr = String(dateIso).slice(0, 4);
+    const byMonth = {};
+    (items || []).forEach((i) => {
       const raw = i.readDate || i.intervalStartTime || "";
-      const d = new Date(`${raw.slice(0, 10)}T12:00:00`);
-      const m = Number.isNaN(d.getTime())
-        ? raw.slice(0, 7)
-        : d.toLocaleDateString("en-US", { month: "short" });
+      const ym = raw.slice(0, 7);
+      if (ym.startsWith(yr)) {
+        byMonth[ym] = (byMonth[ym] || 0) + Number(i.usageValue ?? i.usage ?? 0);
+      }
+    });
+    return Array.from({ length: 12 }, (_, mIdx) => {
+      const mm = String(mIdx + 1).padStart(2, "0");
+      const ym = `${yr}-${mm}`;
+      const d = new Date(`${ym}-15T12:00:00`);
+      const m = d.toLocaleDateString("en-US", { month: "short" });
       return {
-        label: `${m} ${raw.slice(0, 4)}`,
+        label: `${m} ${yr}`,
         short: m,
-        val: Number(i.usageValue ?? i.usage ?? 0),
+        val: byMonth[ym] || 0,
       };
     });
   }
@@ -785,10 +823,18 @@ class MyJPSCard extends HTMLElement {
           ${gridLines}
           ${bars}
         </svg>
-        <div class="chart-axis">
-          <span>${series[0]?.short || ""}</span>
-          <span>${series[Math.floor(series.length / 2)]?.short || ""}</span>
-          <span>${series[series.length - 1]?.short || ""}</span>
+        <div class="chart-axis ${this._interval !== "Hourly" ? "all-labels" : ""}">
+          ${
+            this._interval === "Hourly"
+              ? `<span>${series[0]?.short || ""}</span><span>${series[6]?.short || ""}</span><span>${series[12]?.short || ""}</span><span>${series[18]?.short || ""}</span><span>${series[23]?.short || ""}</span>`
+              : series
+                  .map((s, idx) => {
+                    const x = idx * (bw + gap);
+                    const pctX = (((x + bw / 2) / w) * 100).toFixed(2);
+                    return `<span class="ax-lbl" style="left:${pctX}%">${this._esc(s.short)}</span>`;
+                  })
+                  .join("")
+          }
         </div>
       </div>
     `;
@@ -1297,7 +1343,9 @@ class MyJPSCard extends HTMLElement {
         .tt-label { display: flex; align-items: center; gap: 6px; font-size: 0.72rem; color: #94a3b8; }
         .tt-dot { width: 6px; height: 6px; border-radius: 50%; background: #3cd2a5; box-shadow: 0 0 6px rgba(60,210,165,0.75); }
         .tt-val { font-size: 0.92rem; font-weight: 700; color: #f1f5f9; margin-top: 2px; font-variant-numeric: tabular-nums; }
-        .chart-axis { display: flex; justify-content: space-between; font-size: 0.74rem; color: var(--secondary-text-color); margin-top: 8px; font-variant-numeric: tabular-nums; }
+        .chart-axis { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--secondary-text-color); margin-top: 8px; font-variant-numeric: tabular-nums; }
+        .chart-axis.all-labels { position: relative; display: block; height: 18px; margin-top: 8px; }
+        .chart-axis.all-labels .ax-lbl { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; font-size: 0.65rem; letter-spacing: -0.01em; }
         .muted { font-size: 0.82rem; color: var(--secondary-text-color); }
 
         .health-strip {
