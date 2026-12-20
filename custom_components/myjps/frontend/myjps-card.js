@@ -1024,6 +1024,7 @@ class MyJPSCard extends HTMLElement {
         .cal-popover {
           position: absolute; right: 0; top: calc(100% + 10px); z-index: 60;
           width: 278px; padding: 14px;
+          background: var(--card-background-color, #161d26);
           background: color-mix(in srgb, var(--card-background-color, #161d26) 96%, transparent);
           backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
           border: 1px solid var(--divider-color, rgba(148,163,184,0.24));

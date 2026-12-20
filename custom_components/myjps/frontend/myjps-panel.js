@@ -307,6 +307,7 @@ class MyJPSPanel extends HTMLElement {
         :host {
           display: block;
           min-height: 100vh;
+          background: var(--primary-background-color, #0d1117);
           background:
             radial-gradient(ellipse 80% 45% at 15% 0%, color-mix(in srgb, var(--mj-accent-1, #3cd2a5) 14%, transparent), transparent 65%),
             radial-gradient(ellipse 70% 40% at 88% 0%, color-mix(in srgb, var(--mj-accent-2, #4e9cff) 14%, transparent), transparent 65%),
@@ -326,6 +327,7 @@ class MyJPSPanel extends HTMLElement {
           display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
           gap: 12px;
           padding: 16px 36px;
+          background: var(--app-header-background-color, #161b22);
           background: color-mix(in srgb, var(--app-header-background-color, #161b22) 84%, transparent);
           backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
           border-bottom: 1px solid var(--divider-color, rgba(148,163,184,0.16));
@@ -353,7 +355,7 @@ class MyJPSPanel extends HTMLElement {
           object-fit: cover; flex-shrink: 0;
           box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
         }
-        .brand h1 { margin: 0; font-size: 1.32rem; font-weight: 700; letter-spacing: -0.02em; }
+        .brand h1 { margin: 0; font-size: 1.32rem; font-weight: 700; letter-spacing: -0.02em; color: var(--primary-text-color); }
         .brand .sub { font-size: 0.82rem; color: var(--secondary-text-color); }
         .right-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
         .chips { display: flex; flex-wrap: wrap; gap: 10px; }
