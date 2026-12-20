@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v2.3.7)
+ * MyJPS Dashboard Card for Home Assistant (v2.3.8)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -1214,6 +1214,15 @@ class MyJPSCard extends HTMLElement {
 
         .chart-kpis { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 0.8rem; color: var(--secondary-text-color); margin-bottom: 10px; align-items: center; }
         .kpi-left { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+        .total-cost {
+          color: var(--primary-text-color);
+          font-weight: 700;
+          padding: 2px 7px;
+          border-radius: 6px;
+          background: rgba(148,163,184,0.12);
+          font-variant-numeric: tabular-nums;
+          margin-left: 4px;
+        }
         .rate-pill {
           display: inline-flex; align-items: center; gap: 4px;
           padding: 3px 9px; border-radius: 999px;
@@ -1532,7 +1541,21 @@ class MyJPSCard extends HTMLElement {
         <div class="chart-kpis">
           ${this._loading
         ? `<div class="kpi-left"><span class="skel-line" style="width:96px"></span><span class="skel-line" style="width:168px"></span></div>`
-        : `<div class="kpi-left"><span>Total: <strong>${total.toFixed(3)} kWh</strong></span><span>Peak: <strong>${peak.val.toFixed(3)} kWh</strong> (${peak.label})</span></div>${estRate > 0 ? `<span class="rate-pill tip-right" data-tip="${this._esc(rateTip)}">~JMD ${estRate.toFixed(2)}/kWh</span>` : ""}`
+        : (() => {
+            const totalCost =
+              estRate > 0 && total > 0
+                ? `JMD ${(total * estRate).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                : "";
+            const totalCostTip =
+              totalCost
+                ? `${total.toFixed(3)} kWh × JMD ${estRate.toFixed(2)}/kWh`
+                : "";
+            const peakShort =
+              this._interval === "Hourly" && peak.label.includes("·")
+                ? peak.label.split("·").pop().trim()
+                : peak.label;
+            return `<div class="kpi-left"><span>Total: <strong>${total.toFixed(3)} kWh</strong>${totalCost ? `<span class="total-cost" data-tip="${this._esc(totalCostTip)}">~${totalCost}</span>` : ""}</span><span>Peak: <strong>${peak.val.toFixed(3)} kWh</strong> (${peakShort})</span></div>${estRate > 0 ? `<span class="rate-pill tip-right" data-tip="${this._esc(rateTip)}">~JMD ${estRate.toFixed(2)}/kWh</span>` : ""}`;
+          })()
       }
         </div>
 
