@@ -152,7 +152,7 @@
       },
       [`sensor.${prefix}_last_billed_usage`]: {
         entity_id: `sensor.${prefix}_last_billed_usage`,
-        state: "412.50",
+        state: String(cfg.lastBilledKwh),
         last_updated: `${todayIso}T12:00:00Z`,
         attributes: { monthly_history: [] },
       },
@@ -185,6 +185,7 @@
         cycleCharges: 13491.2,
         projected: 27850.0,
         budget: 30000,
+        lastBilledKwh: 412.5,
         hourly: hourlyMain,
         checks: [
           { request_date: `${todayIso}T09:15:00`, meter_number: "4100123", status: "Available", duration: "2s" },
@@ -202,6 +203,7 @@
         cycleCharges: 5610.0,
         projected: 11220.0,
         budget: 12000,
+        lastBilledKwh: 173.8,
         hourly: hourlyGuest,
         checks: [
           { request_date: `${todayIso}T10:30:00`, meter_number: "4100456", status: "Unreachable", duration: "10m 12s" },
