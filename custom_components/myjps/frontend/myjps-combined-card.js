@@ -1,5 +1,5 @@
 /**
- * MyJPS Combined Property Energy Card (v2.4.1)
+ * MyJPS Combined Property Energy Card (v2.4.2)
  *
  * Stacks all discovered JPS accounts + an optional whole-property Solar
  * energy sensor (from Home Assistant Long-Term Statistics — zero extra
@@ -619,7 +619,7 @@ class MyJPSCombinedCard extends HTMLElement {
         .nav-btn:active { transform: scale(0.92); }
 
         .chart-box { position: relative; background: rgba(148,163,184,0.06); border: 1px solid var(--divider-color, rgba(148,163,184,0.16)); border-radius: 14px; padding: 18px 16px 12px; }
-        svg { width: 100%; height: 215px; display: block; overflow: visible; }
+        .chart-svg { width: 100%; height: 215px; display: block; overflow: visible; }
         .bar-col { cursor: pointer; }
         .bar-col:hover .seg { filter: brightness(1.1); }
         .axis { position: relative; height: 18px; margin-top: 8px; font-size: 0.68rem; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
@@ -706,7 +706,7 @@ class MyJPSCombinedCard extends HTMLElement {
         <div class="chart-box">
           ${this._loading
             ? `<div class="loading">Loading combined JPS &amp; Solar readings…</div>`
-            : `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+            : `<svg class="chart-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
                  <defs>${grads}<linearGradient id="cgSolar" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#22c55e" /><stop offset="100%" stop-color="#15803d" /></linearGradient></defs>
                  ${gridLines}
                  ${bars}
