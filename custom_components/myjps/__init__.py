@@ -33,15 +33,16 @@ from .const import (
 )
 from .coordinator import MyJPSCoordinator
 
-CARD_URL = "/myjps_static/myjps-card.js?v=1.9.6"
+CARD_URL = "/myjps_static/myjps-card.js?v=1.9.7"
 CARD_PATH = Path(__file__).parent / "frontend" / "myjps-card.js"
-PANEL_URL = "/myjps_static/myjps-panel.js?v=1.9.6"
+PANEL_URL = "/myjps_static/myjps-panel.js?v=1.9.7"
 PANEL_PATH = Path(__file__).parent / "frontend" / "myjps-panel.js"
 PDF_VIEWER_PATH = Path(__file__).parent / "frontend" / "pdf-viewer.html"
 ICON_PATH = Path(__file__).parent / "brand" / "icon.png"
 SERVICE_GET_USAGE_HISTORY = "get_usage_history"
 SERVICE_GET_METER_STATUS_DETAILS = "get_meter_status_details"
 SERVICE_MARK_NOTIFICATION_READ = "mark_notification_read"
+SERVICE_REFRESH = "refresh"
 
 GET_USAGE_SCHEMA = vol.Schema(
     {
@@ -227,6 +228,21 @@ def _async_register_services(hass: HomeAssistant) -> None:
             schema=MARK_READ_SCHEMA,
         )
 
+    if not hass.services.has_service(DOMAIN, SERVICE_REFRESH):
+
+        async def handle_refresh(_call: ServiceCall) -> None:
+            coordinators: dict[str, MyJPSCoordinator] = hass.data.get(DOMAIN, {})
+            if not coordinators:
+                raise HomeAssistantError("MyJPS integration is not loaded.")
+            for coord in list(coordinators.values()):
+                await coord.async_request_refresh()
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_REFRESH,
+            handle_refresh,
+        )
+
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up MyJPS from a config entry."""
@@ -271,6 +287,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     SERVICE_GET_USAGE_HISTORY,
                     SERVICE_GET_METER_STATUS_DETAILS,
                     SERVICE_MARK_NOTIFICATION_READ,
+                    SERVICE_REFRESH,
                 ):
                     if hass.services.has_service(DOMAIN, svc):
                         hass.services.async_remove(DOMAIN, svc)

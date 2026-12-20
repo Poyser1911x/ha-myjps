@@ -1,12 +1,12 @@
 /**
- * Built-in MyJPS Sidebar Panel for Home Assistant (v1.9.6)
+ * Built-in MyJPS Sidebar Panel for Home Assistant (v1.9.7)
  *
  * Automatically discovers every MyJPS account from `hass.states` and renders
  * a responsive dashboard grid of <myjps-card> components with 21 grouped themes
  * via a `>` popout submenu, Lucide icons, live outage & clickable unread alerts.
  */
 
-import "./myjps-card.js?v=1.9.6";
+import "./myjps-card.js?v=1.9.7";
 
 const THEME_GROUPS = [
   {
@@ -209,6 +209,7 @@ class MyJPSPanel extends HTMLElement {
       check: '<polyline points="20 6 9 17 4 12"/>',
       chevRight: '<polyline points="9 18 15 12 9 6"/>',
       menu: '<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/>',
+      refresh: '<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>',
       x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
     };
     return `<svg class="lucide" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || ""}</svg>`;
@@ -380,6 +381,9 @@ class MyJPSPanel extends HTMLElement {
         button.chip { cursor: pointer; font-family: inherit; transition: filter 0.14s ease, transform 0.1s ease; }
         button.chip:hover { filter: brightness(1.16); }
         button.chip:active { transform: scale(0.96); }
+        button.chip:disabled { opacity: 0.65; cursor: wait; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .spinning svg { animation: spin 0.8s linear infinite; }
         .chip strong { color: var(--primary-text-color); }
         .chip.warn { background: rgba(255,176,32,0.14); border-color: rgba(255,176,32,0.35); color: #ffb020; }
         .chip.ok { background: var(--mj-ok-bg, rgba(60,210,165,0.14)); border-color: var(--mj-ok-bd, rgba(60,210,165,0.35)); color: var(--mj-ok, #3cd2a5); }
@@ -548,7 +552,7 @@ class MyJPSPanel extends HTMLElement {
           <button class="menu-btn" id="btnMenu" aria-label="Open menu" title="Toggle sidebar">
             ${this._icon("menu", 20)}
           </button>
-          <img class="brand-logo" src="/myjps_static/icon.png?v=1.9.6" alt="MyJPS" />
+          <img class="brand-logo" src="/myjps_static/icon.png?v=1.9.7" alt="MyJPS" />
           <div>
             <h1>MyJPS Energy Dashboard</h1>
             <div class="sub">Auto-discovered accounts, live usage, billing &amp; meter checks</div>
@@ -556,6 +560,7 @@ class MyJPSPanel extends HTMLElement {
         </div>
         <div class="right-bar">
           <div class="chips" id="chips"></div>
+          <button class="chip" id="btnRefresh" title="Refresh all MyJPS sensors now">${this._icon("refresh", 14)}<span>Refresh</span></button>
           <div class="theme-wrap">
             <button class="chip" id="btnTheme" title="Switch theme">${this._icon("palette", 14)}<span id="activeThemeLabel">Theme</span></button>
             <div class="theme-menu" id="themeMenu" hidden>
@@ -591,6 +596,31 @@ class MyJPSPanel extends HTMLElement {
             composed: true,
           })
         );
+      });
+    }
+
+    const btnRefresh = this.shadowRoot.getElementById("btnRefresh");
+    if (btnRefresh) {
+      btnRefresh.addEventListener("click", async () => {
+        if (btnRefresh.disabled || !this._hass) return;
+        btnRefresh.disabled = true;
+        btnRefresh.classList.add("spinning");
+        const label = btnRefresh.querySelector("span");
+        if (label) label.textContent = "Refreshing…";
+        try {
+          await this._hass.callService("myjps", "refresh", {});
+          for (const card of this._cards.values()) {
+            if (typeof card._refreshLiveChart === "function") {
+              card._refreshLiveChart();
+            }
+          }
+        } catch (_err) {
+          // ignore transient refresh errors
+        } finally {
+          btnRefresh.disabled = false;
+          btnRefresh.classList.remove("spinning");
+          if (label) label.textContent = "Refresh";
+        }
       });
     }
 

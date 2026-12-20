@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v1.9.6)
+ * MyJPS Dashboard Card for Home Assistant (v1.9.7)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -477,6 +477,20 @@ class MyJPSCard extends HTMLElement {
     if (this._interval === "Monthly") return this._date.slice(0, 4);
     if (this._interval === "Daily") return `Thru ${this._fmtDateShort(this._date)}`;
     return this._fmtDate(this._date);
+  }
+
+  _refreshLiveChart() {
+    const service = this._entity("service_status");
+    const meter = this._entity("meter_status");
+    const accountNumber =
+      service?.attributes?.account_number ||
+      meter?.attributes?.account_number ||
+      this._config?.account_number ||
+      "";
+    if (!accountNumber) return;
+    this._lastFetchKey = "";
+    this._liveSeries = null;
+    this._fetchLiveSeries(accountNumber);
   }
 
   async _fetchLiveSeries(accountNumber) {
