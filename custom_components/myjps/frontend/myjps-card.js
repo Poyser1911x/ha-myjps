@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v1.9.8)
+ * MyJPS Dashboard Card for Home Assistant (v1.9.9)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -31,6 +31,8 @@ class MyJPSCard extends HTMLElement {
     this._toastTimer = null;
     this._detailModal = null;
     this._billModal = null;
+    this._hasEntered = false;
+    this._lastChartAnimKey = "";
     this._error = "";
     this._lastFetchKey = "";
     if (!this.shadowRoot) {
@@ -638,6 +640,9 @@ class MyJPSCard extends HTMLElement {
     const gap = series.length > 16 ? 3 : 6;
     const bw = Math.max(4, (w - gap * (series.length - 1)) / series.length);
     const gid = `myjpsGrad_${Math.random().toString(36).slice(2, 7)}`;
+    const chartAnimKey = `${this._interval}|${this._date}|${series.map((s) => s.val.toFixed(3)).join(",")}`;
+    const shouldAnimateBars = chartAnimKey !== this._lastChartAnimKey;
+    this._lastChartAnimKey = chartAnimKey;
 
     const bars = series
       .map((s, idx) => {
@@ -650,9 +655,10 @@ class MyJPSCard extends HTMLElement {
         const fill = effectiveVal > 0 ? `url(#${gid})` : "rgba(148,163,184,0.22)";
         const valText = s.val > 0 && s.val < 0.005 ? `${s.val.toFixed(4)} kWh` : `${s.val.toFixed(2)} kWh`;
         const delay = Math.min(idx * 22, 480);
+        const animCls = effectiveVal > 0 && shouldAnimateBars ? "bar-anim" : "";
         return `<g class="bar-group" data-label="${s.label.replace(/"/g, "&quot;")}" data-val="${valText}" data-x="${(((x + bw / 2) / w) * 100).toFixed(2)}">
           <rect class="bar-hit" x="${hitX.toFixed(1)}" y="0" width="${hitW.toFixed(1)}" height="${h}" fill="transparent" />
-          <rect class="bar-rect ${effectiveVal > 0 ? "bar-anim" : ""}" style="animation-delay:${delay}ms" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${fill}" />
+          <rect class="bar-rect ${animCls}" style="animation-delay:${delay}ms" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${fill}" />
         </g>`;
       })
       .join("");
@@ -682,6 +688,8 @@ class MyJPSCard extends HTMLElement {
 
   _render(sig) {
     if (!this.shadowRoot || !this._hass || !this._config) return;
+    const isFirstPaint = !this._hasEntered;
+    this._hasEntered = true;
     const prevTimelineScroll = this.shadowRoot.querySelector(".timeline")?.scrollTop || 0;
     const prevBillsScroll = this.shadowRoot.querySelector(".bills")?.scrollTop || 0;
     this._lastSig = sig !== undefined ? sig : this._computeSignature();
@@ -1148,8 +1156,11 @@ class MyJPSCard extends HTMLElement {
             transition-duration: 0.01ms !important;
           }
         }
+        ha-card.no-intro { animation: none; }
+        ha-card.no-intro .bar-fill { animation: none; }
+        ha-card.no-intro .status-dot { animation: none; }
       </style>
-      <ha-card>
+      <ha-card class="${isFirstPaint ? "" : "no-intro"}">
         <div class="header">
           <div>
             <div class="card-title">${this._esc(this._config.title)}</div>
