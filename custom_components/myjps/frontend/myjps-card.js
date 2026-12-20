@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v1.9.5)
+ * MyJPS Dashboard Card for Home Assistant (v1.9.6)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -187,9 +187,9 @@ class MyJPSCard extends HTMLElement {
     this._render();
   }
 
-  _openBillModal(dateStr, pdfUrl, imageUrl, mode = "pdf") {
+  _openBillModal(dateStr, pdfUrl, imageUrl, mode = "image") {
     const resolvedMode =
-      mode === "pdf" && pdfUrl ? "pdf" : imageUrl ? "image" : "pdf";
+      mode === "image" && imageUrl ? "image" : pdfUrl ? "pdf" : "image";
     this._billModal = {
       date: dateStr,
       pdfUrl: pdfUrl || "",
@@ -227,8 +227,8 @@ class MyJPSCard extends HTMLElement {
             <div class="bill-modal-actions">
               ${pdfUrl && imageUrl ? `
                 <div class="bill-tabs">
-                  <button class="bill-tab ${mode === "pdf" ? "active" : ""}" data-bill-mode="pdf">PDF</button>
                   <button class="bill-tab ${mode === "image" ? "active" : ""}" data-bill-mode="image">Image</button>
+                  <button class="bill-tab ${mode === "pdf" ? "active" : ""}" data-bill-mode="pdf">PDF</button>
                 </div>` : ""}
               ${activeUrl ? `<a class="detail-close" href="${this._esc(activeUrl)}" target="_blank" rel="noopener">${this._icon("extLink", 13)}Open</a>` : ""}
               <button class="detail-close" id="billClose">${this._icon("x", 14)}Close</button>
@@ -1315,7 +1315,7 @@ class MyJPSCard extends HTMLElement {
           btn.getAttribute("data-qv-date"),
           btn.getAttribute("data-qv-pdf"),
           btn.getAttribute("data-qv-img"),
-          "pdf"
+          "image"
         );
       });
     });
