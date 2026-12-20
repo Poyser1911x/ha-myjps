@@ -21,6 +21,10 @@ CONF_TOKEN_EXPIRES_AT = "token_expires_at"
 CONF_ENABLE_OUTAGES = "enable_outages"
 CONF_SHOW_IN_SIDEBAR = "show_in_sidebar"
 CONF_SCAN_INTERVAL = "scan_interval"
+CONF_SHOW_COMBINED_CARD = "show_combined_card"
+CONF_SOLAR_ENERGY_ENTITY = "solar_energy_entity"
+CONF_SOLAR_BATTERY_ENTITY = "solar_battery_entity"
+CONF_SOLAR_LOAD_ENTITY = "solar_load_entity"
 
 DEFAULT_SCAN_INTERVAL_MINUTES = 60
 DEFAULT_OUTAGE_SCAN_MINUTES = 10

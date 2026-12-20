@@ -1,0 +1,761 @@
+/**
+ * MyJPS Combined Property Energy Card (v2.4.0)
+ *
+ * Stacks all discovered JPS accounts + an optional whole-property Solar
+ * energy sensor (from Home Assistant Long-Term Statistics — zero extra
+ * solar cloud API calls).
+ */
+
+const ACCOUNT_PALETTE = [
+  ["#00aeef", "#0077b6"], // Sky / Ocean blue
+  ["#ffd100", "#f59e0b"], // Amber / Gold
+  ["#a78bfa", "#7c3aed"], // Violet
+  ["#fb7185", "#e11d48"], // Rose
+  ["#38bdf8", "#0284c7"], // Cyan
+];
+
+class MyJPSCombinedCard extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._hass = null;
+    this._accounts = [];
+    this._solarConfig = null;
+    this._interval = "Daily";
+    this._date = this._todayIso();
+    this._lastTodayIso = this._date;
+    this._loading = false;
+    this._lastFetchKey = "";
+    this._series = null; // { labels, tooltipLabels, perAccount: [[...]], solar: [...] }
+    this._rolloverTimer = null;
+    this._onVis = null;
+  }
+
+  connectedCallback() {
+    this._checkDayRollover();
+    if (!this._rolloverTimer) {
+      this._rolloverTimer = setInterval(() => this._checkDayRollover(), 60000);
+    }
+    if (!this._onVis) {
+      this._onVis = () => {
+        if (!document.hidden) this._checkDayRollover();
+      };
+      document.addEventListener("visibilitychange", this._onVis);
+    }
+    this._render();
+    this._refreshData();
+  }
+
+  disconnectedCallback() {
+    if (this._rolloverTimer) {
+      clearInterval(this._rolloverTimer);
+      this._rolloverTimer = null;
+    }
+    if (this._onVis) {
+      document.removeEventListener("visibilitychange", this._onVis);
+      this._onVis = null;
+    }
+  }
+
+  set accounts(list) {
+    const prevKey = (this._accounts || []).map((a) => a.accountNumber).join(",");
+    this._accounts = list || [];
+    const nextKey = this._accounts.map((a) => a.accountNumber).join(",");
+    if (prevKey !== nextKey) {
+      this._lastFetchKey = "";
+      this._render();
+      this._refreshData();
+    }
+  }
+
+  set solarConfig(cfg) {
+    const prev = JSON.stringify(this._solarConfig || {});
+    this._solarConfig = cfg || null;
+    if (prev !== JSON.stringify(this._solarConfig || {})) {
+      this._lastFetchKey = "";
+      this._render();
+      this._refreshData();
+    }
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (this._checkDayRollover()) return;
+    if (!this._series && !this._loading && this._accounts.length && this._solarConfig?.solar_energy_entity) {
+      this._refreshData();
+    } else if (this.shadowRoot?.getElementById("kpiGrid")) {
+      this._updateSummaryOnly();
+    }
+  }
+
+  _todayIso() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  _checkDayRollover() {
+    const nowToday = this._todayIso();
+    if (nowToday === this._lastTodayIso) return false;
+    const wasToday = this._date === this._lastTodayIso;
+    this._lastTodayIso = nowToday;
+    if (wasToday) {
+      this._date = nowToday;
+      this._lastFetchKey = "";
+      this._refreshData();
+      return true;
+    }
+    return false;
+  }
+
+  _esc(s) {
+    return String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  _fmtDateShort(iso) {
+    if (!iso) return "";
+    const d = new Date(`${String(iso).slice(0, 10)}T12:00:00`);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  }
+
+  _fmtDate(iso) {
+    if (!iso) return "";
+    const d = new Date(`${String(iso).slice(0, 10)}T12:00:00`);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  }
+
+  _fmtHour(h) {
+    const ampm = h >= 12 ? "PM" : "AM";
+    const hr = h % 12 || 12;
+    return `${hr} ${ampm}`;
+  }
+
+  _fmtMoney(val, approx = false) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return "—";
+    return `${approx ? "~" : ""}JMD ${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
+  _mondayIso(iso) {
+    const d = new Date(`${String(iso).slice(0, 10)}T12:00:00`);
+    if (Number.isNaN(d.getTime())) return String(iso).slice(0, 10);
+    const day = d.getDay();
+    const diff = day === 0 ? -6 : 1 - day;
+    d.setDate(d.getDate() + diff);
+    return d.toISOString().slice(0, 10);
+  }
+
+  _shiftDate(delta) {
+    const d = new Date(`${this._date}T12:00:00`);
+    if (this._interval === "Hourly" || this._interval === "Daily") d.setDate(d.getDate() + delta);
+    else if (this._interval === "Weekly") d.setDate(d.getDate() + delta * 7);
+    else d.setFullYear(d.getFullYear() + delta);
+    this._date = d.toISOString().slice(0, 10);
+    this._lastFetchKey = "";
+    this._refreshData();
+  }
+
+  _dateRange() {
+    const end = new Date(`${this._date}T12:00:00`);
+    const start = new Date(end);
+    if (this._interval === "Hourly") return [this._date, this._date];
+    if (this._interval === "Daily") {
+      start.setDate(start.getDate() - 10);
+      return [start.toISOString().slice(0, 10), this._date];
+    }
+    if (this._interval === "Weekly") {
+      start.setDate(start.getDate() - 56);
+      return [start.toISOString().slice(0, 10), this._date];
+    }
+    const yr = this._date.slice(0, 4);
+    return [`${yr}-01-01`, `${yr}-12-31`];
+  }
+
+  _dateLabel() {
+    if (this._interval === "Monthly") return `Jan – Dec ${this._date.slice(0, 4)}`;
+    if (this._interval === "Daily" || this._interval === "Weekly") {
+      const [s, e] = this._dateRange();
+      if (s.slice(0, 4) !== e.slice(0, 4)) {
+        return `${this._fmtDateShort(s)}, ${s.slice(0, 4)} – ${this._fmtDateShort(e)}, ${e.slice(0, 4)}`;
+      }
+      return `${this._fmtDateShort(s)} – ${this._fmtDateShort(e)}`;
+    }
+    return this._fmtDate(this._date);
+  }
+
+  _buildBuckets() {
+    const [startIso, endIso] = this._dateRange();
+    if (this._interval === "Hourly") {
+      return Array.from({ length: 24 }, (_, h) => ({
+        key: `${this._date}T${String(h).padStart(2, "0")}`,
+        label: this._fmtHour(h),
+        tip: `${this._fmtDate(this._date)} · ${this._fmtHour(h)}`,
+      }));
+    }
+    if (this._interval === "Daily") {
+      const out = [];
+      const cur = new Date(`${startIso}T12:00:00`);
+      const end = new Date(`${endIso}T12:00:00`);
+      while (cur <= end) {
+        const iso = cur.toISOString().slice(0, 10);
+        out.push({ key: iso, label: this._fmtDateShort(iso), tip: this._fmtDate(iso) });
+        cur.setDate(cur.getDate() + 1);
+      }
+      return out;
+    }
+    if (this._interval === "Weekly") {
+      const endMon = new Date(`${this._mondayIso(this._date)}T12:00:00`);
+      const out = [];
+      for (let i = 7; i >= 0; i -= 1) {
+        const monDt = new Date(endMon);
+        monDt.setDate(endMon.getDate() - i * 7);
+        const sunDt = new Date(monDt);
+        sunDt.setDate(monDt.getDate() + 6);
+        const monIso = monDt.toISOString().slice(0, 10);
+        const sunIso = sunDt.toISOString().slice(0, 10);
+        const wk = Math.ceil(monDt.getDate() / 7);
+        const mon = monDt.toLocaleDateString("en-US", { month: "short" });
+        out.push({
+          key: monIso,
+          label: `${mon} Wk ${wk}`,
+          tip: `Week ${wk} · ${this._fmtDateShort(monIso)} – ${this._fmtDateShort(sunIso)}`,
+        });
+      }
+      return out;
+    }
+    const yr = this._date.slice(0, 4);
+    return Array.from({ length: 12 }, (_, m) => {
+      const mm = String(m + 1).padStart(2, "0");
+      const ym = `${yr}-${mm}`;
+      const short = new Date(`${ym}-15T12:00:00`).toLocaleDateString("en-US", { month: "short" });
+      return { key: ym, label: short, tip: `${short} ${yr}` };
+    });
+  }
+
+  _entityStateNum(entityId) {
+    if (!entityId || !this._hass?.states?.[entityId]) return 0;
+    const v = Number(this._hass.states[entityId].state);
+    return Number.isFinite(v) ? v : 0;
+  }
+
+  _computeSummary() {
+    const states = this._hass?.states || {};
+    let totalBal = 0;
+    let totalCurJmd = 0;
+    let totalCurKwh = 0;
+    let totalProj = 0;
+    let totalBudget = 0;
+    let earliestDue = "";
+    let rateSum = 0;
+    let rateCount = 0;
+
+    for (const a of this._accounts) {
+      const p = a.prefix;
+      const balEnt = states[`sensor.${p}_balance_outstanding`];
+      const dueEnt = states[`sensor.${p}_bill_due_date`];
+      const curJmdEnt = states[`sensor.${p}_current_period_charges`];
+      const curKwhEnt = states[`sensor.${p}_current_period_usage`];
+      const projEnt = states[`sensor.${p}_projected_bill`];
+      const budEnt = states[`sensor.${p}_monthly_budget`];
+      const lastBillKwhEnt = states[`sensor.${p}_last_billed_usage`];
+      const curBillEnt = states[`sensor.${p}_current_bill`];
+
+      const bal = Number(balEnt?.state || 0);
+      if (Number.isFinite(bal)) totalBal += bal;
+      const cj = Number(curJmdEnt?.state || 0);
+      if (Number.isFinite(cj)) totalCurJmd += cj;
+      const ck = Number(curKwhEnt?.state || 0);
+      if (Number.isFinite(ck)) totalCurKwh += ck;
+      const pj = Number(projEnt?.state || 0);
+      if (Number.isFinite(pj)) totalProj += pj;
+
+      const rawBud = Number(budEnt?.state || 0);
+      const lastBillAmt = Number(
+        curBillEnt?.state ||
+          balEnt?.attributes?.current_charges ||
+          balEnt?.attributes?.bill_balance ||
+          bal ||
+          0
+      );
+      const lastBillKwh = Number(
+        lastBillKwhEnt?.state || balEnt?.attributes?.billed_usage_kwh || 0
+      );
+      totalBudget += rawBud > 0 ? rawBud : lastBillAmt > 0 ? Math.ceil(lastBillAmt / 5000) * 5000 : 10000;
+
+      if (lastBillAmt > 0 && lastBillKwh >= 0.1) {
+        rateSum += lastBillAmt / lastBillKwh;
+        rateCount += 1;
+      } else if (cj > 0 && ck >= 0.1) {
+        rateSum += cj / ck;
+        rateCount += 1;
+      }
+
+      const due = dueEnt?.state;
+      if (due && due !== "unknown" && (!earliestDue || due < earliestDue)) {
+        earliestDue = due;
+      }
+    }
+
+    const blendedRate = rateCount > 0 ? rateSum / rateCount : 0;
+    const sc = this._solarConfig || {};
+    const solarToday = this._entityStateNum(sc.solar_energy_entity);
+    const battSoc = sc.solar_battery_entity ? this._entityStateNum(sc.solar_battery_entity) : null;
+    let loadKw = null;
+    if (sc.solar_load_entity && states[sc.solar_load_entity]) {
+      const ent = states[sc.solar_load_entity];
+      const raw = Number(ent.state);
+      if (Number.isFinite(raw)) {
+        const unit = (ent.attributes?.unit_of_measurement || "").toLowerCase();
+        loadKw = unit === "w" ? raw / 1000 : raw;
+      }
+    }
+
+    return {
+      totalBal,
+      totalCurJmd,
+      totalCurKwh,
+      totalProj,
+      totalBudget,
+      earliestDue,
+      blendedRate,
+      solarToday,
+      battSoc,
+      loadKw,
+    };
+  }
+
+  async _fetchSolarStats(startIso, endIso) {
+    const entityId = this._solarConfig?.solar_energy_entity;
+    if (!entityId || !this._hass?.callWS) return {};
+    const period =
+      this._interval === "Hourly" ? "hour" : this._interval === "Monthly" ? "month" : "day";
+    const startDt = new Date(`${startIso}T00:00:00`);
+    const endDt = new Date(`${endIso}T23:59:59`);
+    if (this._interval === "Weekly") {
+      // Pad backward to cover full Monday of first week.
+      startDt.setDate(startDt.getDate() - 7);
+    }
+    try {
+      const res = await this._hass.callWS({
+        type: "recorder/statistics_during_period",
+        start_time: startDt.toISOString(),
+        end_time: endDt.toISOString(),
+        statistic_ids: [entityId],
+        period,
+        types: ["change"],
+      });
+      const rows = res?.[entityId] || [];
+      const map = {};
+      for (const r of rows) {
+        const ch = Number(r.change);
+        if (!Number.isFinite(ch) || ch <= 0) continue;
+        const dt = new Date(r.start);
+        const y = dt.getFullYear();
+        const mo = String(dt.getMonth() + 1).padStart(2, "0");
+        const da = String(dt.getDate()).padStart(2, "0");
+        const hr = String(dt.getHours()).padStart(2, "0");
+        let key;
+        if (this._interval === "Hourly") key = `${y}-${mo}-${da}T${hr}`;
+        else if (this._interval === "Daily") key = `${y}-${mo}-${da}`;
+        else if (this._interval === "Weekly") key = this._mondayIso(`${y}-${mo}-${da}`);
+        else key = `${y}-${mo}`;
+        map[key] = (map[key] || 0) + ch;
+      }
+      return map;
+    } catch (_err) {
+      return {};
+    }
+  }
+
+  async _refreshData() {
+    if (!this._hass || !this._accounts.length || !this._solarConfig?.solar_energy_entity) return;
+    const [startIso, endIso] = this._dateRange();
+    const fetchKey = `${this._interval}|${startIso}|${endIso}|${this._accounts.map((a) => a.accountNumber).join(",")}|${this._solarConfig.solar_energy_entity}`;
+    if (fetchKey === this._lastFetchKey && this._series) return;
+    this._lastFetchKey = fetchKey;
+    this._loading = true;
+    this._render();
+
+    const buckets = this._buildBuckets();
+    const acctPromises = this._accounts.map(async (acct) => {
+      try {
+        const resp = await this._hass.callWS({
+          type: "call_service",
+          domain: "myjps",
+          service: "get_usage_history",
+          service_data: {
+            account_number: acct.accountNumber,
+            interval_type: this._interval,
+            start_date: startIso,
+            end_date: endIso,
+          },
+          return_response: true,
+        });
+        const items = resp?.response?.usage || [];
+        const map = {};
+        for (const it of items) {
+          const rd = String(it.readDate || it.intervalStartTime || "");
+          if (!rd) continue;
+          let key;
+          if (this._interval === "Hourly") key = rd.slice(0, 13);
+          else if (this._interval === "Daily") key = rd.slice(0, 10);
+          else if (this._interval === "Weekly") key = this._mondayIso(rd.slice(0, 10));
+          else key = rd.slice(0, 7);
+          map[key] = (map[key] || 0) + Number(it.usageValue ?? it.usage ?? 0);
+        }
+        return buckets.map((b) => map[b.key] || 0);
+      } catch (_err) {
+        return buckets.map(() => 0);
+      }
+    });
+
+    const [perAccount, solarMap] = await Promise.all([
+      Promise.all(acctPromises),
+      this._fetchSolarStats(startIso, endIso),
+    ]);
+
+    this._series = {
+      buckets,
+      perAccount,
+      solar: buckets.map((b) => solarMap[b.key] || 0),
+    };
+    this._loading = false;
+    this._render();
+  }
+
+  _updateSummaryOnly() {
+    const s = this._computeSummary();
+    const glance = this.shadowRoot?.getElementById("solarGlance");
+    if (glance) {
+      glance.innerHTML = this._buildGlanceHtml(s);
+    }
+  }
+
+  _buildGlanceHtml(s) {
+    return `
+      <span class="sg-tag">Whole Property · Solar</span>
+      <span class="sg-pill"><span class="dot solar"></span>Solar Today: <strong>${s.solarToday.toFixed(2)} kWh</strong></span>
+      ${s.battSoc !== null ? `<span class="sg-pill"><span class="dot batt"></span>Battery: <strong>${Math.round(s.battSoc)}%</strong></span>` : ""}
+      ${s.loadKw !== null ? `<span class="sg-pill"><span class="dot load"></span>Load: <strong>${s.loadKw.toFixed(2)} kW</strong></span>` : ""}
+    `;
+  }
+
+  _render() {
+    if (!this.shadowRoot || !this._solarConfig?.solar_energy_entity || !this._accounts.length) {
+      if (this.shadowRoot) this.shadowRoot.innerHTML = "";
+      return;
+    }
+
+    const s = this._computeSummary();
+    const ds = this._series;
+    const buckets = ds?.buckets || this._buildBuckets();
+    const perAccount = ds?.perAccount || this._accounts.map(() => buckets.map(() => 0));
+    const solarVals = ds?.solar || buckets.map(() => 0);
+
+    let totalGrid = 0;
+    for (const arr of perAccount) {
+      for (const v of arr) totalGrid += v;
+    }
+    const totalSolar = solarVals.reduce((a, b) => a + b, 0);
+    const totalAll = totalGrid + totalSolar;
+    const solarPct = totalAll > 0 ? (totalSolar / totalAll) * 100 : 0;
+    const savings = totalSolar * s.blendedRate;
+
+    const savingsLabel =
+      this._interval === "Hourly"
+        ? "Solar Savings (Day)"
+        : this._interval === "Daily"
+        ? "Solar Savings (11 Days)"
+        : this._interval === "Weekly"
+        ? "Solar Savings (8 Weeks)"
+        : `Solar Savings (${this._date.slice(0, 4)})`;
+
+    const w = 1000;
+    const h = 210;
+    const padTop = 18;
+    const padBot = 2;
+    const gap = buckets.length > 16 ? 8 : 16;
+    const bw = (w - gap * (buckets.length - 1)) / buckets.length;
+
+    const maxTotal =
+      Math.max(
+        ...buckets.map((_, i) => perAccount.reduce((sum, a) => sum + (a[i] || 0), 0) + (solarVals[i] || 0)),
+        0.1
+      ) * 1.12;
+
+    const grads = this._accounts
+      .map((_, aIdx) => {
+        const [c1, c2] = ACCOUNT_PALETTE[aIdx % ACCOUNT_PALETTE.length];
+        return `<linearGradient id="cgAcct${aIdx}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${c1}" /><stop offset="100%" stop-color="${c2}" /></linearGradient>`;
+      })
+      .join("");
+
+    const gridLines = [0.25, 0.5, 0.75, 1]
+      .map((f) => {
+        const y = h - padBot - f * (h - padTop - padBot);
+        return `<line x1="0" y1="${y}" x2="${w}" y2="${y}" stroke="rgba(148,163,184,0.28)" stroke-dasharray="4 5" stroke-width="1" />`;
+      })
+      .join("");
+
+    const bars = buckets
+      .map((_, i) => {
+        const x = i * (bw + gap);
+        let curY = h - padBot;
+        const segs = [];
+        for (let aIdx = 0; aIdx < this._accounts.length; aIdx += 1) {
+          const val = perAccount[aIdx]?.[i] || 0;
+          if (val <= 0) continue;
+          const sh = Math.max(2, (val / maxTotal) * (h - padTop - padBot));
+          curY -= sh;
+          segs.push(`<rect class="seg" x="${x.toFixed(1)}" y="${curY.toFixed(1)}" width="${bw.toFixed(1)}" height="${sh.toFixed(1)}" rx="3" fill="url(#cgAcct${aIdx})" />`);
+        }
+        const sol = solarVals[i] || 0;
+        if (sol > 0) {
+          const sh = Math.max(2, (sol / maxTotal) * (h - padTop - padBot));
+          curY -= sh;
+          segs.push(`<rect class="seg" x="${x.toFixed(1)}" y="${curY.toFixed(1)}" width="${bw.toFixed(1)}" height="${sh.toFixed(1)}" rx="3" fill="url(#cgSolar)" />`);
+        }
+        if (!segs.length) {
+          segs.push(`<rect x="${x.toFixed(1)}" y="${(h - padBot - 3).toFixed(1)}" width="${bw.toFixed(1)}" height="3" rx="2" fill="rgba(148,163,184,0.22)" />`);
+        }
+        return `<g class="bar-col" data-idx="${i}"><rect x="${Math.max(0, x - gap / 2).toFixed(1)}" y="0" width="${(bw + gap).toFixed(1)}" height="${h}" fill="transparent" />${segs.join("")}</g>`;
+      })
+      .join("");
+
+    const showIdx = this._interval === "Hourly" ? [0, 6, 12, 18, 23] : buckets.map((_, i) => i);
+    const axisHtml = showIdx
+      .map((i) => {
+        const pct = (((i * (bw + gap) + bw / 2) / w) * 100).toFixed(2);
+        return `<span style="left:${pct}%">${this._esc(buckets[i]?.label || "")}</span>`;
+      })
+      .join("");
+
+    const legendAccts = this._accounts
+      .map((a, aIdx) => {
+        const [c1, c2] = ACCOUNT_PALETTE[aIdx % ACCOUNT_PALETTE.length];
+        return `<span class="leg-item"><span class="swatch" style="background:linear-gradient(180deg,${c1},${c2})"></span>${this._esc(a.title)} (JPS)</span>`;
+      })
+      .join("");
+
+    const projPct = s.totalBudget > 0 ? ((s.totalProj / s.totalBudget) * 100).toFixed(1) : "0.0";
+    const stepUnit = this._interval === "Monthly" ? "year" : this._interval === "Weekly" ? "week" : "day";
+
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host { display: block; margin-bottom: 24px; }
+        * { box-sizing: border-box; }
+        .card {
+          background: var(--card-background-color, #ffffff);
+          border: 1px solid var(--divider-color, rgba(27,40,69,0.12));
+          border-radius: 22px;
+          padding: 22px 24px 20px;
+          box-shadow: 0 12px 34px rgba(0, 0, 0, 0.08);
+          color: var(--primary-text-color);
+        }
+        .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 18px; }
+        .title { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.02em; }
+        .sub { font-size: 0.8rem; color: var(--secondary-text-color); margin-top: 2px; }
+        .solar-glance {
+          display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+          padding: 7px 12px; border-radius: 14px;
+          background: rgba(22, 163, 74, 0.08);
+          border: 1px solid rgba(22, 163, 74, 0.24);
+        }
+        .sg-tag { font-size: 0.66rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #16a34a; padding-right: 6px; border-right: 1px solid rgba(22,163,74,0.28); }
+        .sg-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 0.78rem; font-weight: 600; font-variant-numeric: tabular-nums; padding: 2px 6px; }
+        .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+        .dot.solar { background: #22c55e; }
+        .dot.batt { background: #0ea5e9; }
+        .dot.load { background: #f5b700; }
+
+        .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+        .kpi { background: rgba(148,163,184,0.07); border: 1px solid var(--divider-color, rgba(148,163,184,0.18)); border-radius: 14px; padding: 13px 16px; }
+        .kpi.solar-kpi { background: rgba(22, 163, 74, 0.07); border-color: rgba(22, 163, 74, 0.26); }
+        .kpi.solar-kpi .val { color: #16a34a; }
+        .lbl { font-size: 0.69rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--secondary-text-color); margin-bottom: 5px; }
+        .val { font-size: 1.28rem; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+        .hint { font-size: 0.76rem; color: var(--secondary-text-color); margin-top: 3px; font-variant-numeric: tabular-nums; }
+
+        .chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
+        .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 0.78rem; font-weight: 600; color: var(--secondary-text-color); }
+        .leg-item { display: inline-flex; align-items: center; gap: 6px; }
+        .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+        .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+        .iv-sel {
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.28));
+          background: rgba(148,163,184,0.08);
+          border-radius: 999px; padding: 6px 14px;
+          font-size: 0.8rem; font-weight: 700; color: var(--primary-text-color);
+          font-family: inherit; cursor: pointer;
+        }
+        .date-pill {
+          display: inline-flex; align-items: center; gap: 8px;
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.28));
+          background: rgba(148,163,184,0.08);
+          border-radius: 999px; padding: 4px 8px;
+          font-size: 0.8rem; font-weight: 700;
+        }
+        .nav-btn {
+          width: 24px; height: 24px; border-radius: 50%; border: none;
+          background: transparent; color: var(--primary-text-color);
+          cursor: pointer; font-size: 1rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center;
+        }
+        .nav-btn:hover { background: rgba(148,163,184,0.18); }
+
+        .chart-box { position: relative; background: rgba(148,163,184,0.06); border: 1px solid var(--divider-color, rgba(148,163,184,0.16)); border-radius: 14px; padding: 18px 16px 12px; }
+        svg { width: 100%; height: 215px; display: block; overflow: visible; }
+        .bar-col { cursor: pointer; }
+        .bar-col:hover .seg { filter: brightness(1.1); }
+        .axis { position: relative; height: 18px; margin-top: 8px; font-size: 0.68rem; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
+        .axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+        .loading { text-align: center; padding: 80px 0; font-size: 0.85rem; color: var(--secondary-text-color); }
+
+        .tooltip {
+          position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+          background: rgba(15, 23, 34, 0.95); color: #f1f5f9;
+          border: 1px solid rgba(34, 197, 94, 0.42);
+          border-radius: 11px; padding: 10px 13px;
+          font-size: 0.76rem; box-shadow: 0 12px 28px rgba(0,0,0,0.34);
+          min-width: 220px; pointer-events: none; z-index: 5;
+        }
+        .tooltip[hidden] { display: none; }
+        .tt-head { font-weight: 700; color: #94a3b8; margin-bottom: 6px; font-size: 0.72rem; }
+        .tt-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 2px 0; font-variant-numeric: tabular-nums; }
+        .tt-lbl { display: inline-flex; align-items: center; gap: 6px; }
+        .tt-total { border-top: 1px solid rgba(148,163,184,0.22); margin-top: 5px; padding-top: 5px; font-weight: 800; color: #fff; }
+        .tt-cost { color: #ffd100; font-weight: 700; }
+        .tt-saved { color: #4ade80; font-weight: 700; }
+
+        @media (max-width: 960px) {
+          .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (max-width: 560px) {
+          .card { padding: 16px; }
+          .kpi-grid { grid-template-columns: 1fr; }
+        }
+      </style>
+
+      <div class="card">
+        <div class="head">
+          <div>
+            <div class="title">Combined Property Energy</div>
+            <div class="sub">${this._accounts.map((a) => `${this._esc(a.title)} (${this._esc(a.accountNumber)})`).join(" + ")}</div>
+          </div>
+          <div class="solar-glance" id="solarGlance">${this._buildGlanceHtml(s)}</div>
+        </div>
+
+        <div class="kpi-grid" id="kpiGrid">
+          <div class="kpi">
+            <div class="lbl">Combined Balance Due</div>
+            <div class="val">${this._fmtMoney(s.totalBal)}</div>
+            <div class="hint">${s.earliestDue ? `Next due ${this._fmtDate(s.earliestDue)}` : "No due date"}</div>
+          </div>
+          <div class="kpi">
+            <div class="lbl">Combined Current Cycle</div>
+            <div class="val">${this._fmtMoney(s.totalCurJmd)}</div>
+            <div class="hint">${s.totalCurKwh.toFixed(3)} kWh across ${this._accounts.length} meter${this._accounts.length === 1 ? "" : "s"}</div>
+          </div>
+          <div class="kpi">
+            <div class="lbl">Combined Projected Bill</div>
+            <div class="val">${this._fmtMoney(s.totalProj)}</div>
+            <div class="hint">${projPct}% of ${this._fmtMoney(s.totalBudget)} budget</div>
+          </div>
+          <div class="kpi solar-kpi">
+            <div class="lbl">${savingsLabel}</div>
+            <div class="val">${s.blendedRate > 0 ? this._fmtMoney(savings, true) : "—"}</div>
+            <div class="hint">${totalSolar.toFixed(3)} kWh · ${solarPct.toFixed(1)}% of total energy</div>
+          </div>
+        </div>
+
+        <div class="chart-head">
+          <div class="legend">
+            ${legendAccts}
+            <span class="leg-item"><span class="swatch" style="background:linear-gradient(180deg,#22c55e,#15803d)"></span>Solar (Whole Property)</span>
+            <span style="font-weight:500;">· Grid: <strong style="color:var(--primary-text-color)">${totalGrid.toFixed(3)} kWh</strong> · Solar: <strong style="color:#16a34a">${totalSolar.toFixed(3)} kWh</strong></span>
+          </div>
+          <div class="controls">
+            <select class="iv-sel" id="ivSel" aria-label="Interval">
+              ${["Hourly", "Daily", "Weekly", "Monthly"]
+                .map((opt) => `<option value="${opt}" ${this._interval === opt ? "selected" : ""}>${opt}</option>`)
+                .join("")}
+            </select>
+            <div class="date-pill">
+              <button class="nav-btn" id="btnPrev" title="Previous ${stepUnit}">‹</button>
+              <span>${this._dateLabel()}</span>
+              <button class="nav-btn" id="btnNext" title="Next ${stepUnit}">›</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="chart-box">
+          ${this._loading
+            ? `<div class="loading">Loading combined JPS &amp; Solar readings…</div>`
+            : `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+                 <defs>${grads}<linearGradient id="cgSolar" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#22c55e" /><stop offset="100%" stop-color="#15803d" /></linearGradient></defs>
+                 ${gridLines}
+                 ${bars}
+               </svg>
+               <div class="axis">${axisHtml}</div>
+               <div class="tooltip" id="tt" hidden></div>`
+          }
+        </div>
+      </div>
+    `;
+
+    const sel = this.shadowRoot.getElementById("ivSel");
+    if (sel) {
+      sel.addEventListener("change", () => {
+        this._interval = sel.value;
+        this._lastFetchKey = "";
+        this._refreshData();
+      });
+    }
+    const prev = this.shadowRoot.getElementById("btnPrev");
+    const next = this.shadowRoot.getElementById("btnNext");
+    if (prev) prev.addEventListener("click", () => this._shiftDate(-1));
+    if (next) next.addEventListener("click", () => this._shiftDate(1));
+
+    const tt = this.shadowRoot.getElementById("tt");
+    if (tt && !this._loading) {
+      this.shadowRoot.querySelectorAll(".bar-col").forEach((col) => {
+        col.addEventListener("mouseenter", () => {
+          const i = Number(col.dataset.idx);
+          const b = buckets[i];
+          let gridSum = 0;
+          const rows = this._accounts
+            .map((a, aIdx) => {
+              const v = perAccount[aIdx]?.[i] || 0;
+              gridSum += v;
+              const [c1, c2] = ACCOUNT_PALETTE[aIdx % ACCOUNT_PALETTE.length];
+              return `<div class="tt-row"><span class="tt-lbl"><span class="swatch" style="background:linear-gradient(180deg,${c1},${c2})"></span>${this._esc(a.title)} (JPS)</span><strong>${v.toFixed(3)} kWh</strong></div>`;
+            })
+            .join("");
+          const sol = solarVals[i] || 0;
+          const tot = gridSum + sol;
+          const pct = (((i * (bw + gap) + bw / 2) / w) * 100).toFixed(2);
+          tt.style.left = `${Math.min(Math.max(Number(pct), 16), 84)}%`;
+          tt.innerHTML = `
+            <div class="tt-head">${this._esc(b?.tip || "")}</div>
+            ${rows}
+            <div class="tt-row"><span class="tt-lbl"><span class="swatch" style="background:linear-gradient(180deg,#22c55e,#15803d)"></span>Solar (Whole Property)</span><strong>${sol.toFixed(3)} kWh</strong></div>
+            <div class="tt-row tt-total"><span>Total Energy</span><span>${tot.toFixed(3)} kWh</span></div>
+            ${s.blendedRate > 0 ? `<div class="tt-row"><span>Grid Cost</span><span class="tt-cost">${this._fmtMoney(gridSum * s.blendedRate, true)}</span></div><div class="tt-row"><span>Solar Saved</span><span class="tt-saved">${this._fmtMoney(sol * s.blendedRate, true)}</span></div>` : ""}
+          `;
+          tt.hidden = false;
+        });
+        col.addEventListener("mouseleave", () => {
+          tt.hidden = true;
+        });
+      });
+    }
+  }
+}
+
+if (!customElements.get("myjps-combined-card")) {
+  customElements.define("myjps-combined-card", MyJPSCombinedCard);
+}

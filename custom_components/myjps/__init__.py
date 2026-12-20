@@ -26,7 +26,11 @@ from .api import MyJPSClient
 from .const import (
     CONF_ACCESS_TOKEN,
     CONF_REFRESH_TOKEN,
+    CONF_SHOW_COMBINED_CARD,
     CONF_SHOW_IN_SIDEBAR,
+    CONF_SOLAR_BATTERY_ENTITY,
+    CONF_SOLAR_ENERGY_ENTITY,
+    CONF_SOLAR_LOAD_ENTITY,
     CONF_TOKEN_EXPIRES_AT,
     CONF_USER_ID,
     DOMAIN,
@@ -38,6 +42,7 @@ _MANIFEST_PATH = Path(__file__).parent / "manifest.json"
 INTEGRATION_VERSION = json.loads(_MANIFEST_PATH.read_text(encoding="utf-8")).get("version", "0")
 CARD_URL = f"/myjps_static/myjps-card.js?v={INTEGRATION_VERSION}"
 CARD_PATH = Path(__file__).parent / "frontend" / "myjps-card.js"
+COMBINED_CARD_PATH = Path(__file__).parent / "frontend" / "myjps-combined-card.js"
 PANEL_URL = f"/myjps_static/myjps-panel.js?v={INTEGRATION_VERSION}"
 PANEL_PATH = Path(__file__).parent / "frontend" / "myjps-panel.js"
 PDF_VIEWER_PATH = Path(__file__).parent / "frontend" / "pdf-viewer.html"
@@ -46,6 +51,7 @@ SERVICE_GET_USAGE_HISTORY = "get_usage_history"
 SERVICE_GET_METER_STATUS_DETAILS = "get_meter_status_details"
 SERVICE_MARK_NOTIFICATION_READ = "mark_notification_read"
 SERVICE_REFRESH = "refresh"
+SERVICE_GET_SOLAR_CONFIG = "get_solar_config"
 
 GET_USAGE_SCHEMA = vol.Schema(
     {
@@ -116,6 +122,7 @@ async def _async_register_card(hass: HomeAssistant) -> None:
     await hass.http.async_register_static_paths(
         [
             StaticPathConfig("/myjps_static/myjps-card.js", str(CARD_PATH), cache_headers=False),
+            StaticPathConfig("/myjps_static/myjps-combined-card.js", str(COMBINED_CARD_PATH), cache_headers=False),
             StaticPathConfig("/myjps_static/myjps-panel.js", str(PANEL_PATH), cache_headers=False),
             StaticPathConfig("/myjps_static/pdf-viewer.html", str(PDF_VIEWER_PATH), cache_headers=False),
             StaticPathConfig("/myjps_static/icon.png", str(ICON_PATH), cache_headers=False),
@@ -246,6 +253,34 @@ def _async_register_services(hass: HomeAssistant) -> None:
             handle_refresh,
         )
 
+    if not hass.services.has_service(DOMAIN, SERVICE_GET_SOLAR_CONFIG):
+
+        async def handle_get_solar_config(_call: ServiceCall) -> ServiceResponse:
+            coordinators: dict[str, MyJPSCoordinator] = hass.data.get(DOMAIN, {})
+            for coord in coordinators.values():
+                opts = coord.entry.options or {}
+                energy = opts.get(CONF_SOLAR_ENERGY_ENTITY) or ""
+                if energy:
+                    return {
+                        "show_combined_card": bool(opts.get(CONF_SHOW_COMBINED_CARD, True)),
+                        "solar_energy_entity": energy,
+                        "solar_battery_entity": opts.get(CONF_SOLAR_BATTERY_ENTITY) or "",
+                        "solar_load_entity": opts.get(CONF_SOLAR_LOAD_ENTITY) or "",
+                    }
+            return {
+                "show_combined_card": False,
+                "solar_energy_entity": "",
+                "solar_battery_entity": "",
+                "solar_load_entity": "",
+            }
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_GET_SOLAR_CONFIG,
+            handle_get_solar_config,
+            supports_response=SupportsResponse.ONLY,
+        )
+
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up MyJPS from a config entry."""
@@ -291,6 +326,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     SERVICE_GET_METER_STATUS_DETAILS,
                     SERVICE_MARK_NOTIFICATION_READ,
                     SERVICE_REFRESH,
+                    SERVICE_GET_SOLAR_CONFIG,
                 ):
                     if hass.services.has_service(DOMAIN, svc):
                         hass.services.async_remove(DOMAIN, svc)

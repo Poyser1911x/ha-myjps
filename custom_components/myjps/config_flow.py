@@ -10,6 +10,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import EntitySelector, EntitySelectorConfig
 
 from .api import MyJPSAuthError, MyJPSClient, MyJPSError
 from .const import (
@@ -21,7 +22,11 @@ from .const import (
     CONF_PASSWORD,
     CONF_REFRESH_TOKEN,
     CONF_SCAN_INTERVAL,
+    CONF_SHOW_COMBINED_CARD,
     CONF_SHOW_IN_SIDEBAR,
+    CONF_SOLAR_BATTERY_ENTITY,
+    CONF_SOLAR_ENERGY_ENTITY,
+    CONF_SOLAR_LOAD_ENTITY,
     CONF_TOKEN_EXPIRES_AT,
     CONF_USER_ID,
     DEFAULT_ENCRYPTION_IV,
@@ -140,16 +145,47 @@ class MyJPSOptionsFlow(config_entries.OptionsFlow):
                 CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_MINUTES
             ),
         )
+        current_combined = self.config_entry.options.get(
+            CONF_SHOW_COMBINED_CARD, True
+        )
+        current_solar_energy = self.config_entry.options.get(CONF_SOLAR_ENERGY_ENTITY)
+        current_solar_battery = self.config_entry.options.get(CONF_SOLAR_BATTERY_ENTITY)
+        current_solar_load = self.config_entry.options.get(CONF_SOLAR_LOAD_ENTITY)
+
+        schema: dict[Any, Any] = {
+            vol.Optional(CONF_ENABLE_OUTAGES, default=current_outages): bool,
+            vol.Optional(CONF_SHOW_IN_SIDEBAR, default=current_sidebar): bool,
+            vol.Optional(
+                CONF_SCAN_INTERVAL, default=current_interval
+            ): vol.All(vol.Coerce(int), vol.Range(min=15, max=720)),
+            vol.Optional(CONF_SHOW_COMBINED_CARD, default=current_combined): bool,
+            vol.Optional(
+                CONF_SOLAR_ENERGY_ENTITY,
+                description={"suggested_value": current_solar_energy}
+                if current_solar_energy
+                else None,
+            ): EntitySelector(
+                EntitySelectorConfig(domain="sensor", device_class="energy")
+            ),
+            vol.Optional(
+                CONF_SOLAR_BATTERY_ENTITY,
+                description={"suggested_value": current_solar_battery}
+                if current_solar_battery
+                else None,
+            ): EntitySelector(
+                EntitySelectorConfig(domain="sensor", device_class="battery")
+            ),
+            vol.Optional(
+                CONF_SOLAR_LOAD_ENTITY,
+                description={"suggested_value": current_solar_load}
+                if current_solar_load
+                else None,
+            ): EntitySelector(
+                EntitySelectorConfig(domain="sensor", device_class="power")
+            ),
+        }
 
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema(
-                {
-                    vol.Optional(CONF_ENABLE_OUTAGES, default=current_outages): bool,
-                    vol.Optional(CONF_SHOW_IN_SIDEBAR, default=current_sidebar): bool,
-                    vol.Optional(
-                        CONF_SCAN_INTERVAL, default=current_interval
-                    ): vol.All(vol.Coerce(int), vol.Range(min=15, max=720)),
-                }
-            ),
+            data_schema=vol.Schema(schema),
         )

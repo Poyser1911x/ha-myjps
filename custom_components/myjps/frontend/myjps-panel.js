@@ -1,12 +1,13 @@
 /**
- * Built-in MyJPS Sidebar Panel for Home Assistant (v2.3.16)
+ * Built-in MyJPS Sidebar Panel for Home Assistant (v2.4.0)
  *
  * Automatically discovers every MyJPS account from `hass.states` and renders
  * a responsive dashboard grid of <myjps-card> components with the official
  * JPS default theme plus curated color schemes in a hover-friendly `>` menu.
  */
 
-import "./myjps-card.js?v=2.3.16";
+import "./myjps-card.js?v=2.4.0";
+import "./myjps-combined-card.js?v=2.4.0";
 
 const THEME_GROUPS = [
   {
@@ -170,6 +171,8 @@ class MyJPSPanel extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._cards = new Map();
+    this._solarConfig = null;
+    this._solarConfigLoaded = false;
     this._initialized = false;
     this._lastChipsHtml = "";
     this._alertsOpen = false;
@@ -561,7 +564,7 @@ class MyJPSPanel extends HTMLElement {
           <button class="menu-btn" id="btnMenu" aria-label="Open menu" title="Toggle sidebar">
             ${this._icon("menu", 20)}
           </button>
-          <img class="brand-logo" src="/myjps_static/icon.png?v=2.3.16" alt="MyJPS" />
+          <img class="brand-logo" src="/myjps_static/icon.png?v=2.4.0" alt="MyJPS" />
           <div>
             <h1>MyJPS Energy Dashboard</h1>
             <div class="sub">Auto-discovered accounts, live usage, billing &amp; meter checks</div>
@@ -580,6 +583,7 @@ class MyJPSPanel extends HTMLElement {
         </div>
       </div>
       <div class="wrap">
+        <myjps-combined-card id="combinedCard" hidden></myjps-combined-card>
         <div class="grid" id="grid"></div>
       </div>
       <footer class="panel-footer">
@@ -618,6 +622,13 @@ class MyJPSPanel extends HTMLElement {
         if (label) label.textContent = "Refreshing…";
         try {
           await this._hass.callService("myjps", "refresh", {});
+          this._solarConfigLoaded = false;
+          await this._loadSolarConfig();
+          const combined = this.shadowRoot.getElementById("combinedCard");
+          if (combined && !combined.hidden && typeof combined._refreshData === "function") {
+            combined._lastFetchKey = "";
+            combined._refreshData();
+          }
           for (const card of this._cards.values()) {
             if (typeof card._refreshLiveChart === "function") {
               card._refreshLiveChart();
@@ -884,6 +895,24 @@ class MyJPSPanel extends HTMLElement {
       grid.innerHTML = "";
     }
 
+    if (!this._solarConfigLoaded && this._hass?.callWS) {
+      this._loadSolarConfig();
+    }
+    const combined = this.shadowRoot.getElementById("combinedCard");
+    if (combined) {
+      const showComb = Boolean(
+        this._solarConfig?.show_combined_card &&
+        this._solarConfig?.solar_energy_entity &&
+        accounts.length
+      );
+      combined.hidden = !showComb;
+      if (showComb) {
+        combined.accounts = accounts;
+        combined.solarConfig = this._solarConfig;
+        combined.hass = this._hass;
+      }
+    }
+
     for (const acct of accounts) {
       let card = this._cards.get(acct.prefix);
       if (!card) {
@@ -898,6 +927,24 @@ class MyJPSPanel extends HTMLElement {
         grid.appendChild(card);
       }
       card.hass = this._hass;
+    }
+  }
+
+  async _loadSolarConfig() {
+    if (!this._hass?.callWS) return;
+    this._solarConfigLoaded = true;
+    try {
+      const resp = await this._hass.callWS({
+        type: "call_service",
+        domain: "myjps",
+        service: "get_solar_config",
+        service_data: {},
+        return_response: true,
+      });
+      this._solarConfig = resp?.response || null;
+      this._updateAccounts();
+    } catch (_err) {
+      // Service not available (older backend or standalone demo).
     }
   }
 }
