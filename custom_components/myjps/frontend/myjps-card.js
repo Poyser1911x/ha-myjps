@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v2.3.4)
+ * MyJPS Dashboard Card for Home Assistant (v2.3.5)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -34,6 +34,8 @@ class MyJPSCard extends HTMLElement {
     this._hasEntered = false;
     this._lastChartAnimKey = "";
     this._animDrawer = "";
+    this._closingChecks = false;
+    this._closingBills = false;
     this._slideDir = 0;
     this._calOpen = false;
     this._calYear = Number(this._date.slice(0, 4));
@@ -912,6 +914,15 @@ class MyJPSCard extends HTMLElement {
           from { opacity: 0; transform: translateY(-6px); }
           to { opacity: 1; transform: translateY(0); }
         }
+        @keyframes drawerOut {
+          from { opacity: 1; transform: translateY(0); max-height: 220px; }
+          to { opacity: 0; transform: translateY(-6px); max-height: 0; padding-top: 0; padding-bottom: 0; margin-top: 0; border-width: 0; }
+        }
+        .timeline.drawer-closing, .bills.drawer-closing {
+          overflow: hidden;
+          animation: drawerOut 0.19s cubic-bezier(0.4, 0, 1, 1) forwards;
+          pointer-events: none;
+        }
         @keyframes tooltipPop {
           from { opacity: 0; transform: translate(-50%, 5px) scale(0.96); }
           to { opacity: 1; transform: translate(-50%, 0) scale(1); }
@@ -1536,7 +1547,7 @@ class MyJPSCard extends HTMLElement {
             </div>
           </div>
           ${this._checksOpen && checks.length
-        ? `<div class="timeline ${animChecks ? "drawer-anim" : ""}">${checks
+        ? `<div class="timeline ${animChecks ? "drawer-anim" : ""} ${this._closingChecks ? "drawer-closing" : ""}">${checks
           .map(
             (c) => `
                 <div class="tl-item ${c.request_id ? "clickable" : ""}" ${c.request_id ? `data-req-id="${this._esc(c.request_id)}" data-req-date="${this._esc(c.request_date || "")}" title="Click to view check details"` : ""}>
@@ -1573,7 +1584,7 @@ class MyJPSCard extends HTMLElement {
       }
 
         ${this._billsOpen && bills.length
-        ? `<div class="bills ${animBills ? "drawer-anim" : ""}">${bills
+        ? `<div class="bills ${animBills ? "drawer-anim" : ""} ${this._closingBills ? "drawer-closing" : ""}">${bills
           .map(
             (b) => `
                 <div class="bill-row">
@@ -1773,9 +1784,20 @@ class MyJPSCard extends HTMLElement {
     const strip = this.shadowRoot.getElementById("healthStrip");
     if (strip) {
       strip.addEventListener("click", () => {
-        this._checksOpen = !this._checksOpen;
-        this._animDrawer = this._checksOpen ? "checks" : "";
-        this._render();
+        if (this._checksOpen) {
+          if (this._closingChecks) return;
+          this._closingChecks = true;
+          this.shadowRoot.querySelector(".timeline")?.classList.add("drawer-closing");
+          setTimeout(() => {
+            this._closingChecks = false;
+            this._checksOpen = false;
+            this._render();
+          }, 190);
+        } else {
+          this._checksOpen = true;
+          this._animDrawer = "checks";
+          this._render();
+        }
       });
     }
     const toastClose = this.shadowRoot.getElementById("toastClose");
@@ -1808,9 +1830,20 @@ class MyJPSCard extends HTMLElement {
     const btnBills = this.shadowRoot.getElementById("btnBills");
     if (btnBills) {
       btnBills.addEventListener("click", () => {
-        this._billsOpen = !this._billsOpen;
-        this._animDrawer = this._billsOpen ? "bills" : "";
-        this._render();
+        if (this._billsOpen) {
+          if (this._closingBills) return;
+          this._closingBills = true;
+          this.shadowRoot.querySelector(".bills")?.classList.add("drawer-closing");
+          setTimeout(() => {
+            this._closingBills = false;
+            this._billsOpen = false;
+            this._render();
+          }, 190);
+        } else {
+          this._billsOpen = true;
+          this._animDrawer = "bills";
+          this._render();
+        }
       });
     }
   }
