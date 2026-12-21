@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>MyJPS Combined Property Summary — Demo Preview</title>
+  <title>MyJPS Combined Property Energy — Live v2.4.5 Demo</title>
   <style>
     :root {
       --primary-background-color: #f2f6fb;
@@ -17,9 +17,8 @@
       --mj-accent-1: #00aeef;
       --mj-accent-2: #1b2845;
       --mj-ok: #00a896;
-      --mj-gold: #f5b700;
-      --mj-solar: #16a34a;
-      --mj-batt: #0ea5e9;
+      --mj-ok-bg: rgba(0, 174, 239, 0.12);
+      --mj-ok-bd: rgba(0, 174, 239, 0.3);
       --paper-font-body1_-_font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
 
@@ -27,223 +26,49 @@
     html, body {
       margin: 0;
       padding: 0;
-      background:
-        radial-gradient(ellipse 80% 45% at 15% 0%, rgba(0, 174, 239, 0.11), transparent 65%),
-        radial-gradient(ellipse 70% 40% at 88% 0%, rgba(255, 209, 0, 0.14), transparent 65%),
-        var(--primary-background-color);
+      min-height: 100vh;
+      background: var(--primary-background-color);
       color: var(--primary-text-color);
       font-family: var(--paper-font-body1_-_font-family);
-      min-height: 100vh;
+      transition: background 0.25s ease, color 0.25s ease;
     }
 
     .topbar {
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      padding: 16px 36px;
-      background: rgba(255, 255, 255, 0.88);
+      gap: 12px;
+      padding: 14px 32px;
+      background: var(--app-header-background-color);
       border-bottom: 1px solid var(--divider-color);
-      backdrop-filter: blur(14px);
     }
     .brand { display: flex; align-items: center; gap: 12px; }
-    .brand img { width: 38px; height: 38px; border-radius: 10px; box-shadow: 0 4px 12px rgba(27,40,69,0.16); }
-    .brand h1 { margin: 0; font-size: 1.28rem; letter-spacing: -0.02em; }
-    .brand .sub { font-size: 0.82rem; color: var(--secondary-text-color); }
-    .top-chips { display: flex; gap: 10px; }
-    .chip {
-      display: inline-flex; align-items: center; gap: 6px;
-      padding: 7px 14px; border-radius: 999px;
-      background: rgba(27, 40, 69, 0.06);
-      border: 1px solid var(--divider-color);
-      font-size: 0.8rem; font-weight: 600;
-    }
-    .chip.ok { background: rgba(0, 174, 239, 0.12); border-color: rgba(0, 174, 239, 0.3); }
-    .chip.preview { background: rgba(245, 183, 0, 0.16); border-color: rgba(245, 183, 0, 0.42); color: #8a5a00; }
+    .brand img { width: 36px; height: 36px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.16); }
+    .brand h1 { margin: 0; font-size: 1.2rem; letter-spacing: -0.02em; }
+    .brand .sub { font-size: 0.78rem; color: var(--secondary-text-color); }
 
-    .wrap { max-width: 1520px; margin: 0 auto; padding: 24px 36px 40px; }
-
-    .combined-card {
-      background: var(--card-background-color);
-      border: 1px solid var(--divider-color);
-      border-radius: 22px;
-      padding: 22px 24px 20px;
-      box-shadow: 0 12px 34px rgba(27, 40, 69, 0.07);
-      margin-bottom: 22px;
-    }
-
-    .cc-head {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 14px;
-      margin-bottom: 18px;
-    }
-    .cc-title-wrap { display: flex; flex-direction: column; gap: 3px; }
-    .cc-title { display: flex; align-items: center; gap: 9px; font-size: 1.15rem; font-weight: 800; letter-spacing: -0.02em; }
-    .cc-sub { font-size: 0.8rem; color: var(--secondary-text-color); }
-
-    .solar-glance {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-      padding: 7px 12px;
-      border-radius: 14px;
-      background: rgba(22, 163, 74, 0.07);
-      border: 1px solid rgba(22, 163, 74, 0.22);
-    }
-    .sg-tag {
-      font-size: 0.66rem;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: #15803d;
-      padding-right: 6px;
-      border-right: 1px solid rgba(22, 163, 74, 0.25);
-    }
-    .sg-pill {
-      display: inline-flex; align-items: center; gap: 5px;
-      font-size: 0.78rem; font-weight: 600;
-      color: var(--primary-text-color);
-      font-variant-numeric: tabular-nums;
-      padding: 2px 6px;
-    }
-    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-    .dot.solar { background: var(--mj-solar); }
-    .dot.batt { background: var(--mj-batt); }
-    .dot.load { background: var(--mj-gold); }
-
-    .kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 14px;
-      margin-bottom: 18px;
-    }
-    .kpi {
-      background: rgba(27, 40, 69, 0.03);
-      border: 1px solid var(--divider-color);
-      border-radius: 14px;
-      padding: 13px 16px;
-    }
-    .kpi .lbl {
-      font-size: 0.69rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--secondary-text-color);
-      margin-bottom: 5px;
-    }
-    .kpi .val {
-      font-size: 1.32rem;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-      font-variant-numeric: tabular-nums;
-    }
-    .kpi .hint {
-      font-size: 0.76rem;
-      color: var(--secondary-text-color);
-      margin-top: 3px;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .chart-head {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      margin-bottom: 10px;
-    }
-    .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 0.78rem; font-weight: 600; color: var(--secondary-text-color); }
-    .leg-item { display: inline-flex; align-items: center; gap: 6px; }
-    .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
-    .sw-main { background: linear-gradient(180deg, #00aeef, #0077b6); }
-    .sw-guest { background: linear-gradient(180deg, #ffd100, #f59e0b); }
-    .sw-solar { background: linear-gradient(180deg, #22c55e, #15803d); }
-    .controls { display: flex; align-items: center; gap: 8px; }
-    .pill-sel {
-      border: 1px solid var(--divider-color);
-      background: rgba(27, 40, 69, 0.04);
+    .themes { display: flex; flex-wrap: wrap; gap: 8px; }
+    .t-btn {
+      padding: 6px 12px;
       border-radius: 999px;
-      padding: 6px 14px;
-      font-size: 0.8rem;
-      font-weight: 700;
+      border: 1px solid var(--divider-color);
+      background: rgba(148,163,184,0.1);
       color: var(--primary-text-color);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
       font-family: inherit;
     }
+    .t-btn.active {
+      background: var(--mj-ok-bg);
+      border-color: var(--mj-ok-bd);
+    }
 
-    .chart-box {
-      position: relative;
-      background: rgba(148, 163, 184, 0.06);
-      border: 1px solid var(--divider-color);
-      border-radius: 14px;
-      padding: 18px 16px 12px;
-    }
-    .svg-wrap { position: relative; }
-    svg { width: 100%; height: 220px; display: block; overflow: visible; }
-    .bar-col { cursor: pointer; }
-    .bar-col:hover .seg { filter: brightness(1.1); }
-    .axis {
-      position: relative;
-      height: 18px;
-      margin-top: 8px;
-      font-size: 0.7rem;
-      color: var(--secondary-text-color);
-      font-variant-numeric: tabular-nums;
-    }
-    .axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
-
-    .tooltip {
-      position: absolute;
-      top: 10px;
-      left: 56%;
-      transform: translateX(-50%);
-      background: rgba(15, 23, 34, 0.95);
-      color: #f1f5f9;
-      border: 1px solid rgba(0, 174, 239, 0.42);
-      border-radius: 11px;
-      padding: 10px 13px;
-      font-size: 0.76rem;
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.34);
-      min-width: 215px;
-      pointer-events: none;
-    }
-    .tt-head { font-weight: 700; color: #94a3b8; margin-bottom: 6px; font-size: 0.72rem; }
-    .tt-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 2px 0; font-variant-numeric: tabular-nums; }
-    .tt-lbl { display: inline-flex; align-items: center; gap: 6px; }
-    .tt-total { border-top: 1px solid rgba(148,163,184,0.22); margin-top: 5px; padding-top: 5px; font-weight: 800; color: #fff; }
-    .tt-cost { color: #ffd100; font-weight: 700; }
-    .tt-saved { color: #4ade80; font-weight: 700; }
-    .kpi.solar-kpi { background: rgba(22, 163, 74, 0.06); border-color: rgba(22, 163, 74, 0.25); }
-    .kpi.solar-kpi .val { color: #15803d; }
-
-    .sub-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 20px;
-    }
-    .mini-acct {
-      background: var(--card-background-color);
-      border: 1px solid var(--divider-color);
-      border-radius: 18px;
-      padding: 18px 20px;
-      box-shadow: 0 6px 20px rgba(27, 40, 69, 0.05);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-    }
-    .mini-acct h3 { margin: 0 0 3px; font-size: 1rem; }
-    .mini-acct .meta { font-size: 0.78rem; color: var(--secondary-text-color); }
-    .mini-acct .bal { text-align: right; font-variant-numeric: tabular-nums; }
-    .mini-acct .bal strong { display: block; font-size: 1.15rem; }
-    .mini-acct .bal span { font-size: 0.74rem; color: var(--secondary-text-color); }
-
-    .footer { text-align: center; padding: 18px 0 6px; font-size: 0.78rem; color: var(--secondary-text-color); }
-    @media (max-width: 900px) {
-      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .sub-grid { grid-template-columns: 1fr; }
+    .wrap {
+      max-width: 1460px;
+      margin: 0 auto;
+      padding: 24px 32px 36px;
     }
   </style>
 </head>
@@ -253,243 +78,197 @@
     <div class="brand">
       <img src="../custom_components/myjps/brand/icon.png" alt="MyJPS" />
       <div>
-        <h1>MyJPS Energy Dashboard</h1>
-        <div class="sub">Whole-property summary preview (combined JPS accounts + whole-property solar glance)</div>
+        <h1>Combined Property Energy — Demo Preview</h1>
+        <div class="sub">Live v2.4.5 component with dummy data · custom Fire-safe dropdown &amp; theme-matched chart</div>
       </div>
     </div>
-    <div class="top-chips">
-      <span class="chip preview">Demo Preview · Not Live Yet</span>
-      <span class="chip ok">Grid Outages: <strong>0</strong></span>
+    <div class="themes" id="themes">
+      <button class="t-btn active" data-t="jps">Default Light</button>
+      <button class="t-btn" data-t="jpsDark">Default Dark</button>
+      <button class="t-btn" data-t="paperInk">Paper Ink</button>
+      <button class="t-btn" data-t="midnight">Midnight</button>
     </div>
   </div>
 
   <div class="wrap">
-    <div class="combined-card">
-      <div class="cc-head">
-        <div class="cc-title-wrap">
-          <div class="cc-title">Combined Property Energy</div>
-          <div class="cc-sub">Main Residence (100001-200001) + Guest Cottage (100002-200002)</div>
-        </div>
-        <div class="solar-glance">
-          <span class="sg-tag">Whole Property · Solar</span>
-          <span class="sg-pill"><span class="dot solar"></span>Solar Today: <strong>38.50 kWh</strong></span>
-          <span class="sg-pill"><span class="dot batt"></span>Battery: <strong>58%</strong></span>
-          <span class="sg-pill"><span class="dot load"></span>Load: <strong>1.64 kW</strong></span>
-        </div>
-      </div>
-
-      <div class="kpi-grid">
-        <div class="kpi">
-          <div class="lbl">Combined Balance Due</div>
-          <div class="val">JMD 40,270.50</div>
-          <div class="hint">Next due Dec 26, 2026</div>
-        </div>
-        <div class="kpi">
-          <div class="lbl">Combined Current Cycle</div>
-          <div class="val">JMD 19,101.20</div>
-          <div class="hint">280.900 kWh across 2 meters</div>
-        </div>
-        <div class="kpi">
-          <div class="lbl">Combined Projected Bill</div>
-          <div class="val">JMD 39,070.00</div>
-          <div class="hint">93.0% of JMD 42,000.00 budget</div>
-        </div>
-        <div class="kpi solar-kpi">
-          <div class="lbl" id="savingsLbl">Solar Savings (11 Days)</div>
-          <div class="val" id="savingsVal">~JMD 29,298.89</div>
-          <div class="hint" id="savingsHint">426.600 kWh · 68.2% of total energy</div>
-        </div>
-      </div>
-
-      <div class="chart-head">
-        <div class="legend">
-          <span class="leg-item"><span class="swatch sw-main"></span>Main Residence (JPS)</span>
-          <span class="leg-item"><span class="swatch sw-guest"></span>Guest Cottage (JPS)</span>
-          <span class="leg-item"><span class="swatch sw-solar"></span>Solar (Whole Property)</span>
-          <span id="periodTotals" style="font-weight:500;color:var(--secondary-text-color);"></span>
-        </div>
-        <div class="controls">
-          <select class="pill-sel" id="ivSel">
-            <option value="Daily" selected>Daily</option>
-            <option value="Hourly">Hourly</option>
-            <option value="Weekly">Weekly</option>
-            <option value="Monthly">Monthly</option>
-          </select>
-          <span class="pill-sel" id="rangePill">&lt;&nbsp;&nbsp;Dec 10 – Dec 20&nbsp;&nbsp;&gt;</span>
-        </div>
-      </div>
-
-      <div class="chart-box">
-        <div class="svg-wrap" id="chartWrap"></div>
-        <div class="axis" id="chartAxis"></div>
-        <div class="tooltip" id="tt"></div>
-      </div>
-    </div>
-
-    <div class="sub-grid">
-      <div class="mini-acct">
-        <div>
-          <h3>Main Residence</h3>
-          <div class="meta">Meter 4100123 · Connected · Available</div>
-        </div>
-        <div class="bal">
-          <strong>JMD 28,450.00</strong>
-          <span>Current cycle: 198.400 kWh</span>
-        </div>
-      </div>
-      <div class="mini-acct">
-        <div>
-          <h3>Guest Cottage</h3>
-          <div class="meta">Meter 4100456 · Connected · Unreachable</div>
-        </div>
-        <div class="bal">
-          <strong>JMD 11,820.50</strong>
-          <span>Current cycle: 82.500 kWh</span>
-        </div>
-      </div>
-    </div>
-
-    <div class="footer">Demo Preview · Per-account cards below remain unchanged until a CT meter is installed</div>
+    <myjps-combined-card id="comb"></myjps-combined-card>
   </div>
 
-  <script>
-    const RATE = 68.68;
-    const fmtJmd = (n) => `~JMD ${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  <script type="module">
+    import "../custom_components/myjps/frontend/myjps-combined-card.js";
 
-    const DATASETS = {
-      Hourly: {
-        range: "Dec 20, 2026",
-        savingsLabel: "Solar Savings (Today)",
-        tipIdx: 12,
-        labels: ["12 AM","1 AM","2 AM","3 AM","4 AM","5 AM","6 AM","7 AM","8 AM","9 AM","10 AM","11 AM","12 PM","1 PM","2 PM","3 PM","4 PM","5 PM","6 PM","7 PM","8 PM","9 PM","10 PM","11 PM"],
-        main:   [0.18,0.16,0.21,0.42,0.78,1.12,0.94,0.48,0.12,0.05,0.04,0.03,0.02,0.03,0.05,0.18,0.52,0.74,0,0,0,0,0,0],
-        guest:  [0.09,0.08,0.51,0.78,0.42,0.29,0.24,0.18,0.08,0.02,0.01,0.02,0.01,0.02,0.03,0.12,0.24,0.38,0,0,0,0,0,0],
-        solar:  [0,0,0,0,0,0,0.4,1.8,3.9,5.4,6.2,6.5,5.9,4.8,3.7,2.4,1.1,0.3,0,0,0,0,0,0],
+    const THEMES = {
+      jps: {
+        "--primary-background-color": "#f2f6fb",
+        "--app-header-background-color": "#ffffff",
+        "--card-background-color": "#ffffff",
+        "--primary-text-color": "#1b2845",
+        "--secondary-text-color": "#5a6d85",
+        "--divider-color": "rgba(27,40,69,0.12)",
+        "--mj-accent-1": "#ffd100",
+        "--mj-accent-2": "#00aeef",
+        "--mj-ok-bg": "rgba(0,174,239,0.12)",
+        "--mj-ok-bd": "rgba(0,174,239,0.32)",
       },
-      Daily: {
-        range: "Dec 10 – Dec 20",
-        savingsLabel: "Solar Savings (11 Days)",
-        tipIdx: 6,
-        labels: ["Dec 10","Dec 11","Dec 12","Dec 13","Dec 14","Dec 15","Dec 16","Dec 17","Dec 18","Dec 19","Dec 20"],
-        main:   [12.4, 14.1, 11.8, 15.6, 13.9, 12.2, 16.4, 14.8, 13.1, 12.9, 8.5],
-        guest:  [5.1, 6.2, 4.9, 5.8, 6.4, 5.3, 4.7, 6.0, 5.5, 5.2, 4.1],
-        solar:  [39.2, 42.8, 36.5, 44.1, 41.3, 38.7, 45.2, 40.9, 34.6, 31.8, 31.5],
+      jpsDark: {
+        "--primary-background-color": "#0e1726",
+        "--app-header-background-color": "#132033",
+        "--card-background-color": "#17253b",
+        "--primary-text-color": "#e8effa",
+        "--secondary-text-color": "#8ea2bf",
+        "--divider-color": "rgba(148,163,184,0.18)",
+        "--mj-accent-1": "#ffd100",
+        "--mj-accent-2": "#00aeef",
+        "--mj-ok-bg": "rgba(0,174,239,0.16)",
+        "--mj-ok-bd": "rgba(0,174,239,0.38)",
       },
-      Weekly: {
-        range: "Oct 25 – Dec 20",
-        savingsLabel: "Solar Savings (8 Weeks)",
-        tipIdx: 4,
-        labels: ["Oct Wk 4","Nov Wk 1","Nov Wk 2","Nov Wk 3","Nov Wk 4","Nov Wk 5","Dec Wk 1","Dec Wk 2"],
-        main:   [86.4, 92.1, 88.5, 95.3, 90.2, 84.7, 79.6, 52.8],
-        guest:  [38.2, 41.5, 36.1, 39.8, 36.4, 34.9, 32.1, 18.9],
-        solar:  [262, 278, 254, 289, 271, 248, 260, 195],
+      paperInk: {
+        "--primary-background-color": "#f7f3eb",
+        "--app-header-background-color": "#fcfaf5",
+        "--card-background-color": "#ffffff",
+        "--primary-text-color": "#1f1d1a",
+        "--secondary-text-color": "#6e685f",
+        "--divider-color": "rgba(31,29,26,0.12)",
+        "--mj-accent-1": "#c25e2e",
+        "--mj-accent-2": "#2c5e4f",
+        "--mj-ok-bg": "rgba(44,94,79,0.12)",
+        "--mj-ok-bd": "rgba(44,94,79,0.3)",
       },
-      Monthly: {
-        range: "Jan – Dec 2026",
-        savingsLabel: "Solar Savings (2026)",
-        tipIdx: 7,
-        labels: ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],
-        main:   [392.4,368.1,345.8,378.2,412.6,438.9,456.3,488.7,512.4,469.5,412.5,198.4],
-        guest:  [165.2,152.8,148.4,159.1,174.3,182.6,194.2,206.8,215.1,198.4,173.8,82.5],
-        solar:  [1040,985,1120,1180,1245,1290,1360,1395,1280,1190,1065,680],
+      midnight: {
+        "--primary-background-color": "#0d1117",
+        "--app-header-background-color": "#131922",
+        "--card-background-color": "#161d26",
+        "--primary-text-color": "#e6edf3",
+        "--secondary-text-color": "#8b949e",
+        "--divider-color": "rgba(148,163,184,0.16)",
+        "--mj-accent-1": "#3cd2a5",
+        "--mj-accent-2": "#4e9cff",
+        "--mj-ok-bg": "rgba(60,210,165,0.12)",
+        "--mj-ok-bd": "rgba(60,210,165,0.3)",
       },
     };
 
-    const tt = document.getElementById("tt");
-    const render = (iv) => {
-      const ds = DATASETS[iv];
-      const { labels, main, guest, solar } = ds;
-      const totGrid = main.reduce((a, b) => a + b, 0) + guest.reduce((a, b) => a + b, 0);
-      const totSolar = solar.reduce((a, b) => a + b, 0);
-      const totAll = totGrid + totSolar;
-      const solarPct = totAll > 0 ? (totSolar / totAll) * 100 : 0;
+    const applyTheme = (id) => {
+      const vars = THEMES[id] || THEMES.jps;
+      for (const [k, v] of Object.entries(vars)) {
+        document.documentElement.style.setProperty(k, v);
+      }
+      document.querySelectorAll(".t-btn").forEach((b) => b.classList.toggle("active", b.dataset.t === id));
+    };
+    document.querySelectorAll(".t-btn").forEach((b) => b.addEventListener("click", () => applyTheme(b.dataset.t)));
 
-      document.getElementById("rangePill").innerHTML = `&lt;&nbsp;&nbsp;${ds.range}&nbsp;&nbsp;&gt;`;
-      document.getElementById("savingsLbl").textContent = ds.savingsLabel;
-      document.getElementById("savingsVal").textContent = fmtJmd(totSolar * RATE);
-      document.getElementById("savingsHint").textContent = `${totSolar.toFixed(3)} kWh · ${solarPct.toFixed(1)}% of total energy`;
-      document.getElementById("periodTotals").innerHTML = `· Grid: <strong style="color:var(--primary-text-color)">${totGrid.toFixed(3)} kWh</strong> · Solar: <strong style="color:#15803d">${totSolar.toFixed(3)} kWh</strong>`;
+    const today = new Date();
+    const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const todayIso = isoDate(today);
 
-      const w = 1000, h = 210, padTop = 18, padBot = 2;
-      const gap = labels.length > 16 ? 8 : 16;
-      const maxTotal = Math.max(...labels.map((_, i) => main[i] + guest[i] + solar[i]), 0.1) * 1.12;
-      const bw = (w - gap * (labels.length - 1)) / labels.length;
-
-      const grid = [0.25, 0.5, 0.75, 1].map((f) => {
-        const y = h - padBot - f * (h - padTop - padBot);
-        return `<line x1="0" y1="${y}" x2="${w}" y2="${y}" stroke="rgba(148,163,184,0.28)" stroke-dasharray="4 5" stroke-width="1" />`;
-      }).join("");
-
-      const bars = labels.map((_, i) => {
-        const m = main[i], g = guest[i], s = solar[i];
-        const mh = (m / maxTotal) * (h - padTop - padBot);
-        const gh = (g / maxTotal) * (h - padTop - padBot);
-        const sh = (s / maxTotal) * (h - padTop - padBot);
-        const x = i * (bw + gap);
-        const my = h - padBot - mh;
-        const gy = my - gh;
-        const sy = gy - sh;
-        return `
-          <g class="bar-col" data-idx="${i}">
-            <rect x="${x - gap / 2}" y="0" width="${bw + gap}" height="${h}" fill="transparent" />
-            ${mh > 0 ? `<rect class="seg" x="${x}" y="${my}" width="${bw}" height="${mh}" rx="3" fill="url(#gMain)" />` : ""}
-            ${gh > 0 ? `<rect class="seg" x="${x}" y="${gy}" width="${bw}" height="${gh}" rx="3" fill="url(#gGuest)" />` : ""}
-            ${sh > 0 ? `<rect class="seg" x="${x}" y="${sy}" width="${bw}" height="${sh}" rx="3" fill="url(#gSolar)" />` : ""}
-          </g>
-        `;
-      }).join("");
-
-      document.getElementById("chartWrap").innerHTML = `
-        <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-          <defs>
-            <linearGradient id="gMain" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#00aeef" />
-              <stop offset="100%" stop-color="#0077b6" />
-            </linearGradient>
-            <linearGradient id="gGuest" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#ffd100" />
-              <stop offset="100%" stop-color="#f59e0b" />
-            </linearGradient>
-            <linearGradient id="gSolar" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#22c55e" />
-              <stop offset="100%" stop-color="#15803d" />
-            </linearGradient>
-          </defs>
-          ${grid}
-          ${bars}
-        </svg>
-      `;
-
-      const showIndices = iv === "Hourly" ? [0, 6, 12, 18, 23] : labels.map((_, i) => i);
-      document.getElementById("chartAxis").innerHTML = showIndices.map((i) => {
-        const pct = (((i * (bw + gap) + bw / 2) / w) * 100).toFixed(2);
-        return `<span style="left:${pct}%">${labels[i]}</span>`;
-      }).join("");
-
-      const showTip = (i) => {
-        const m = main[i], g = guest[i], s = solar[i];
-        const gridTot = m + g, allTot = gridTot + s;
-        const pct = (((i * (bw + gap) + bw / 2) / w) * 100).toFixed(2);
-        tt.style.left = `${Math.min(Math.max(Number(pct), 16), 84)}%`;
-        tt.innerHTML = `
-          <div class="tt-head">${labels[i]}${iv === "Daily" ? ", 2026" : ""}</div>
-          <div class="tt-row"><span class="tt-lbl"><span class="swatch sw-main"></span>Main Residence (JPS)</span><strong>${m.toFixed(3)} kWh</strong></div>
-          <div class="tt-row"><span class="tt-lbl"><span class="swatch sw-guest"></span>Guest Cottage (JPS)</span><strong>${g.toFixed(3)} kWh</strong></div>
-          <div class="tt-row"><span class="tt-lbl"><span class="swatch sw-solar"></span>Solar (Whole Property)</span><strong>${s.toFixed(3)} kWh</strong></div>
-          <div class="tt-row tt-total"><span>Total Energy</span><span>${allTot.toFixed(3)} kWh</span></div>
-          <div class="tt-row"><span>Grid Cost</span><span class="tt-cost">${fmtJmd(gridTot * RATE)}</span></div>
-          <div class="tt-row"><span>Solar Saved</span><span class="tt-saved">${fmtJmd(s * RATE)}</span></div>
-        `;
-      };
-      showTip(ds.tipIdx);
-      document.querySelectorAll(".bar-col").forEach((el) => {
-        el.addEventListener("mouseenter", () => showTip(Number(el.dataset.idx)));
+    const makeHourly = (vals) => vals.map((v, h) => ({ readDate: `${todayIso}T${String(h).padStart(2, "0")}:00:00`, usageValue: v }));
+    const makeDaily = (vals) => vals.map((v, i) => {
+      const d = new Date(today.getTime() - (vals.length - 1 - i) * 86400000);
+      return { readDate: `${isoDate(d)}T00:00:00`, usageValue: v };
+    });
+    const makeWeekly = (vals) => {
+      const day = today.getDay();
+      const diff = day === 0 ? -6 : 1 - day;
+      const mon = new Date(today);
+      mon.setDate(today.getDate() + diff);
+      return vals.map((v, i) => {
+        const d = new Date(mon);
+        d.setDate(mon.getDate() - (vals.length - 1 - i) * 7);
+        return { readDate: `${isoDate(d)}T00:00:00`, usageValue: v };
       });
     };
+    const makeMonthly = (vals) => vals.map((v, m) => ({
+      readDate: `${today.getFullYear()}-${String(m + 1).padStart(2, "0")}-10T00:00:00`,
+      usageValue: v,
+    }));
 
-    const sel = document.getElementById("ivSel");
-    sel.addEventListener("change", () => render(sel.value));
-    render("Daily");
+    const hourlyMain = [0.18,0.16,0.21,0.42,0.78,1.12,0.94,0.48,0.12,0.05,0.04,0.03,0.02,0.03,0.05,0.18,0.52,0.74,0,0,0,0,0,0];
+    const hourlyGuest = [0.09,0.08,0.51,0.78,0.42,0.29,0.24,0.18,0.08,0.02,0.01,0.02,0.01,0.02,0.03,0.12,0.24,0.38,0,0,0,0,0,0];
+    const solarHourly = [0,0,0,0,0,0,0.4,1.8,3.9,5.4,6.2,6.5,5.9,4.8,3.7,2.4,1.1,0.3,0,0,0,0,0,0];
+
+    const dailyMain = [12.4,14.1,11.8,15.6,13.9,12.2,16.4,14.8,13.1,12.9,8.5];
+    const dailyGuest = [5.1,6.2,4.9,5.8,6.4,5.3,4.7,6.0,5.5,5.2,4.1];
+    const solarDaily = [39.2,42.8,36.5,44.1,41.3,38.7,45.2,40.9,34.6,31.8,38.5];
+
+    const weeklyMain = [86.4,92.1,88.5,95.3,90.2,84.7,79.6,52.8];
+    const weeklyGuest = [38.2,41.5,36.1,39.8,36.4,34.9,32.1,18.9];
+    const weeklySolar = [262,278,254,289,271,248,260,195];
+
+    const monthlyMain = [392.4,368.1,345.8,378.2,412.6,438.9,456.3,488.7,512.4,469.5,412.5,198.4];
+    const monthlyGuest = [165.2,152.8,148.4,159.1,174.3,182.6,194.2,206.8,215.1,198.4,173.8,82.5];
+    const monthlySolar = [0,0,0,0,0,0,0,0,0,0,819.0,1064.3];
+
+    const usageByAcct = {
+      "100001-200001": { Hourly: makeHourly(hourlyMain), Daily: makeDaily(dailyMain), Weekly: makeWeekly(weeklyMain), Monthly: makeMonthly(monthlyMain) },
+      "100002-200002": { Hourly: makeHourly(hourlyGuest), Daily: makeDaily(dailyGuest), Weekly: makeWeekly(weeklyGuest), Monthly: makeMonthly(monthlyGuest) },
+    };
+
+    const backfillDaily = {};
+    dailyMain.forEach((_, i) => {
+      const d = new Date(today.getTime() - (dailyMain.length - 1 - i) * 86400000);
+      backfillDaily[isoDate(d)] = solarDaily[i];
+    });
+    const backfillMonthly = {
+      [`${today.getFullYear()}-11`]: 819.0,
+      [`${today.getFullYear()}-12`]: 1064.3,
+    };
+
+    const states = {
+      "sensor.jps_account_100001_200001_balance_outstanding": { state: "28450.00", attributes: { current_charges: 28450.00, billed_usage_kwh: 412.50 } },
+      "sensor.jps_account_100001_200001_bill_due_date": { state: "2026-12-26", attributes: {} },
+      "sensor.jps_account_100001_200001_current_period_charges": { state: "13491.20", attributes: {} },
+      "sensor.jps_account_100001_200001_current_period_usage": { state: "198.40", attributes: {} },
+      "sensor.jps_account_100001_200001_projected_bill": { state: "27850.00", attributes: {} },
+      "sensor.jps_account_100001_200001_monthly_budget": { state: "30000", attributes: {} },
+      "sensor.jps_account_100001_200001_last_billed_usage": { state: "412.50", attributes: {} },
+      "sensor.jps_account_100001_200001_current_bill": { state: "28450.00", attributes: {} },
+
+      "sensor.jps_account_100002_200002_balance_outstanding": { state: "11820.50", attributes: { current_charges: 11820.50, billed_usage_kwh: 173.80 } },
+      "sensor.jps_account_100002_200002_bill_due_date": { state: "2026-12-29", attributes: {} },
+      "sensor.jps_account_100002_200002_current_period_charges": { state: "5610.00", attributes: {} },
+      "sensor.jps_account_100002_200002_current_period_usage": { state: "82.50", attributes: {} },
+      "sensor.jps_account_100002_200002_projected_bill": { state: "11220.00", attributes: {} },
+      "sensor.jps_account_100002_200002_monthly_budget": { state: "12000", attributes: {} },
+      "sensor.jps_account_100002_200002_last_billed_usage": { state: "173.80", attributes: {} },
+      "sensor.jps_account_100002_200002_current_bill": { state: "11820.50", attributes: {} },
+
+      "sensor.demo_solar_energy": { state: "38.5", attributes: { unit_of_measurement: "kWh" } },
+      "sensor.demo_solar_batt": { state: "58", attributes: { unit_of_measurement: "%" } },
+      "sensor.demo_solar_load": { state: "1640", attributes: { unit_of_measurement: "W" } },
+    };
+
+    const card = document.getElementById("comb");
+    card.solarConfig = {
+      show_combined_card: true,
+      solar_energy_entity: "sensor.demo_solar_energy",
+      solar_battery_entity: "sensor.demo_solar_batt",
+      solar_load_entity: "sensor.demo_solar_load",
+    };
+    card.accounts = [
+      { prefix: "sensor.jps_account_100001_200001", accountNumber: "100001-200001", title: "Main Residence" },
+      { prefix: "sensor.jps_account_100002_200002", accountNumber: "100002-200002", title: "Guest Cottage" },
+    ];
+    card.hass = {
+      states,
+      callWS: async (msg) => {
+        if (msg?.type === "call_service" && msg?.service === "get_solar_backfill") {
+          return { response: { daily: backfillDaily, monthly: backfillMonthly } };
+        }
+        if (msg?.type === "recorder/statistics_during_period") {
+          const eid = msg.statistic_ids?.[0];
+          if (msg.period === "hour") {
+            return { [eid]: solarHourly.map((v, h) => ({ start: new Date(`${todayIso}T${String(h).padStart(2, "0")}:00:00`).getTime(), change: v })) };
+          }
+          if (msg.period === "day") {
+            return { [eid]: solarDaily.map((v, i) => ({ start: new Date(today.getTime() - (solarDaily.length - 1 - i) * 86400000).getTime(), change: v })) };
+          }
+          return { [eid]: [] };
+        }
+        const acct = msg?.service_data?.account_number || "100001-200001";
+        const iv = msg?.service_data?.interval_type || "Daily";
+        return { response: { usage: usageByAcct[acct]?.[iv] || [] } };
+      },
+    };
   </script>
 </body>
 

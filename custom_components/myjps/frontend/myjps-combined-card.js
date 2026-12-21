@@ -1,5 +1,5 @@
 /**
- * MyJPS Combined Property Energy Card (v2.4.5)
+ * MyJPS Combined Property Energy Card (v2.4.6)
  *
  * Stacks all discovered JPS accounts + an optional whole-property Solar
  * energy sensor (from Home Assistant Long-Term Statistics — zero extra
@@ -545,7 +545,7 @@ class MyJPSCombinedCard extends HTMLElement {
     const h = 210;
     const padTop = 18;
     const padBot = 2;
-    const gap = buckets.length > 16 ? 8 : 16;
+    const gap = buckets.length > 16 ? 12 : 34;
     const bw = (w - gap * (buckets.length - 1)) / buckets.length;
 
     const maxTotal =
@@ -564,7 +564,7 @@ class MyJPSCombinedCard extends HTMLElement {
     const gridLines = [0.25, 0.5, 0.75, 1]
       .map((f) => {
         const y = h - padBot - f * (h - padTop - padBot);
-        return `<line x1="0" y1="${y}" x2="${w}" y2="${y}" stroke="rgba(148,163,184,0.28)" stroke-dasharray="4 5" stroke-width="1" />`;
+        return `<line x1="0" y1="${y}" x2="${w}" y2="${y}" stroke="rgba(148,163,184,0.2)" stroke-width="1" />`;
       })
       .join("");
 
@@ -572,23 +572,22 @@ class MyJPSCombinedCard extends HTMLElement {
       .map((_, i) => {
         const x = i * (bw + gap);
         let curY = h - padBot;
-        const segGap = 2.5;
         const segs = [];
         for (let aIdx = 0; aIdx < this._accounts.length; aIdx += 1) {
           const val = perAccount[aIdx]?.[i] || 0;
           if (val <= 0) continue;
-          const sh = Math.max(3, (val / maxTotal) * (h - padTop - padBot) - (segs.length ? segGap : 0));
-          curY -= sh + (segs.length ? segGap : 0);
-          segs.push(`<rect class="seg" x="${x.toFixed(1)}" y="${curY.toFixed(1)}" width="${bw.toFixed(1)}" height="${sh.toFixed(1)}" rx="4" fill="url(#cgAcct${aIdx})" />`);
+          const sh = Math.max(1.5, (val / maxTotal) * (h - padTop - padBot));
+          curY -= sh;
+          segs.push(`<rect class="seg" x="${x.toFixed(1)}" y="${curY.toFixed(1)}" width="${bw.toFixed(1)}" height="${sh.toFixed(1)}" rx="0" fill="url(#cgAcct${aIdx})" />`);
         }
         const sol = solarVals[i] || 0;
         if (sol > 0) {
-          const sh = Math.max(3, (sol / maxTotal) * (h - padTop - padBot) - (segs.length ? segGap : 0));
-          curY -= sh + (segs.length ? segGap : 0);
-          segs.push(`<rect class="seg" x="${x.toFixed(1)}" y="${curY.toFixed(1)}" width="${bw.toFixed(1)}" height="${sh.toFixed(1)}" rx="4" fill="url(#cgSolar)" />`);
+          const sh = Math.max(1.5, (sol / maxTotal) * (h - padTop - padBot));
+          curY -= sh;
+          segs.push(`<rect class="seg" x="${x.toFixed(1)}" y="${curY.toFixed(1)}" width="${bw.toFixed(1)}" height="${sh.toFixed(1)}" rx="0" fill="url(#cgSolar)" />`);
         }
         if (!segs.length) {
-          segs.push(`<rect x="${x.toFixed(1)}" y="${(h - padBot - 3).toFixed(1)}" width="${bw.toFixed(1)}" height="3" rx="2" fill="rgba(148,163,184,0.22)" />`);
+          segs.push(`<rect x="${x.toFixed(1)}" y="${(h - padBot - 2).toFixed(1)}" width="${bw.toFixed(1)}" height="2" rx="0" fill="rgba(148,163,184,0.22)" />`);
         }
         const delay = Math.min(i * 22, 360);
         return `<g class="bar-col" data-idx="${i}" style="animation-delay:${delay}ms"><rect x="${Math.max(0, x - gap / 2).toFixed(1)}" y="0" width="${(bw + gap).toFixed(1)}" height="${h}" fill="transparent" />${segs.join("")}</g>`;
