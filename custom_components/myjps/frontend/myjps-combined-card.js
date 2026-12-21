@@ -1,5 +1,5 @@
 /**
- * MyJPS Combined Property Energy Card (v2.4.4)
+ * MyJPS Combined Property Energy Card (v2.4.5)
  *
  * Stacks all discovered JPS accounts + an optional whole-property Solar
  * energy sensor (from Home Assistant Long-Term Statistics — zero extra
@@ -7,11 +7,11 @@
  */
 
 const ACCOUNT_PALETTE = [
-  ["#00aeef", "#0077b6"], // Sky / Ocean blue
-  ["#ffd100", "#f59e0b"], // Amber / Gold
-  ["#a78bfa", "#7c3aed"], // Violet
-  ["#fb7185", "#e11d48"], // Rose
-  ["#38bdf8", "#0284c7"], // Cyan
+  ["var(--mj-accent-2, #4e9cff)", "var(--mj-accent-2, #4e9cff)"],
+  ["var(--mj-accent-1, #3cd2a5)", "var(--mj-accent-1, #3cd2a5)"],
+  ["#a78bfa", "#7c3aed"],
+  ["#fb7185", "#e11d48"],
+  ["#f59e0b", "#d97706"],
 ];
 
 class MyJPSCombinedCard extends HTMLElement {
@@ -29,6 +29,7 @@ class MyJPSCombinedCard extends HTMLElement {
     this._series = null; // { labels, tooltipLabels, perAccount: [[...]], solar: [...] }
     this._backfill = null; // { daily: { "YYYY-MM-DD": kwh }, monthly: { "YYYY-MM": kwh } }
     this._backfillLoaded = false;
+    this._ivMenuOpen = false;
     this._rolloverTimer = null;
     this._onVis = null;
   }
@@ -556,7 +557,7 @@ class MyJPSCombinedCard extends HTMLElement {
     const grads = this._accounts
       .map((_, aIdx) => {
         const [c1, c2] = ACCOUNT_PALETTE[aIdx % ACCOUNT_PALETTE.length];
-        return `<linearGradient id="cgAcct${aIdx}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${c1}" /><stop offset="100%" stop-color="${c2}" /></linearGradient>`;
+        return `<linearGradient id="cgAcct${aIdx}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${c1}" /><stop offset="100%" stop-color="${c2}" stop-opacity="0.72" /></linearGradient>`;
       })
       .join("");
 
@@ -571,24 +572,26 @@ class MyJPSCombinedCard extends HTMLElement {
       .map((_, i) => {
         const x = i * (bw + gap);
         let curY = h - padBot;
+        const segGap = 2.5;
         const segs = [];
         for (let aIdx = 0; aIdx < this._accounts.length; aIdx += 1) {
           const val = perAccount[aIdx]?.[i] || 0;
           if (val <= 0) continue;
-          const sh = Math.max(2, (val / maxTotal) * (h - padTop - padBot));
-          curY -= sh;
-          segs.push(`<rect class="seg" x="${x.toFixed(1)}" y="${curY.toFixed(1)}" width="${bw.toFixed(1)}" height="${sh.toFixed(1)}" rx="3" fill="url(#cgAcct${aIdx})" />`);
+          const sh = Math.max(3, (val / maxTotal) * (h - padTop - padBot) - (segs.length ? segGap : 0));
+          curY -= sh + (segs.length ? segGap : 0);
+          segs.push(`<rect class="seg" x="${x.toFixed(1)}" y="${curY.toFixed(1)}" width="${bw.toFixed(1)}" height="${sh.toFixed(1)}" rx="4" fill="url(#cgAcct${aIdx})" />`);
         }
         const sol = solarVals[i] || 0;
         if (sol > 0) {
-          const sh = Math.max(2, (sol / maxTotal) * (h - padTop - padBot));
-          curY -= sh;
-          segs.push(`<rect class="seg" x="${x.toFixed(1)}" y="${curY.toFixed(1)}" width="${bw.toFixed(1)}" height="${sh.toFixed(1)}" rx="3" fill="url(#cgSolar)" />`);
+          const sh = Math.max(3, (sol / maxTotal) * (h - padTop - padBot) - (segs.length ? segGap : 0));
+          curY -= sh + (segs.length ? segGap : 0);
+          segs.push(`<rect class="seg" x="${x.toFixed(1)}" y="${curY.toFixed(1)}" width="${bw.toFixed(1)}" height="${sh.toFixed(1)}" rx="4" fill="url(#cgSolar)" />`);
         }
         if (!segs.length) {
           segs.push(`<rect x="${x.toFixed(1)}" y="${(h - padBot - 3).toFixed(1)}" width="${bw.toFixed(1)}" height="3" rx="2" fill="rgba(148,163,184,0.22)" />`);
         }
-        return `<g class="bar-col" data-idx="${i}"><rect x="${Math.max(0, x - gap / 2).toFixed(1)}" y="0" width="${(bw + gap).toFixed(1)}" height="${h}" fill="transparent" />${segs.join("")}</g>`;
+        const delay = Math.min(i * 22, 360);
+        return `<g class="bar-col" data-idx="${i}" style="animation-delay:${delay}ms"><rect x="${Math.max(0, x - gap / 2).toFixed(1)}" y="0" width="${(bw + gap).toFixed(1)}" height="${h}" fill="transparent" />${segs.join("")}</g>`;
       })
       .join("");
 
@@ -651,20 +654,40 @@ class MyJPSCombinedCard extends HTMLElement {
         .leg-item { display: inline-flex; align-items: center; gap: 6px; }
         .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
         .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-        .iv-sel {
-          appearance: none; -webkit-appearance: none;
+        .iv-wrap { position: relative; }
+        .iv-trigger {
+          display: inline-flex; align-items: center; gap: 7px;
           border: 1px solid var(--divider-color, rgba(148,163,184,0.28));
-          background-color: rgba(148,163,184,0.1);
-          background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-          background-repeat: no-repeat;
-          background-position: right 11px center;
+          background: rgba(148,163,184,0.1);
           border-radius: 999px;
-          padding: 7px 32px 7px 14px;
+          padding: 6px 12px 6px 14px;
           font-size: 0.8rem; font-weight: 600; color: var(--primary-text-color);
           font-family: inherit; cursor: pointer;
-          transition: border-color 0.16s ease, background-color 0.16s ease;
+          transition: border-color 0.16s ease, background 0.16s ease;
         }
-        .iv-sel:hover { border-color: var(--mj-accent-2, rgba(78,156,255,0.45)); background-color: rgba(148,163,184,0.16); }
+        .iv-trigger:hover { border-color: var(--mj-accent-2, rgba(78,156,255,0.45)); background: rgba(148,163,184,0.16); }
+        .iv-menu {
+          position: absolute; right: 0; top: calc(100% + 6px); z-index: 40;
+          min-width: 132px; padding: 5px;
+          background: var(--card-background-color, #ffffff);
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.24));
+          border-radius: 12px;
+          box-shadow: 0 14px 32px rgba(0, 0, 0, 0.22);
+        }
+        .iv-menu[hidden] { display: none; }
+        .iv-opt {
+          width: 100%; display: flex; align-items: center; justify-content: space-between;
+          padding: 7px 10px; border: none; border-radius: 8px;
+          background: transparent; color: var(--primary-text-color);
+          font-size: 0.8rem; font-weight: 600; font-family: inherit;
+          cursor: pointer; text-align: left;
+        }
+        .iv-opt:hover { background: rgba(148,163,184,0.14); }
+        .iv-opt.active { background: var(--mj-ok-bg, rgba(60,210,165,0.14)); color: var(--primary-text-color); }
+        @keyframes barRise {
+          from { opacity: 0; transform: scaleY(0.15); }
+          to { opacity: 1; transform: scaleY(1); }
+        }
         .date-pill {
           display: inline-flex; align-items: center; gap: 4px;
           border: 1px solid var(--divider-color, rgba(148,163,184,0.28));
@@ -685,8 +708,15 @@ class MyJPSCombinedCard extends HTMLElement {
 
         .chart-box { position: relative; background: rgba(148,163,184,0.06); border: 1px solid var(--divider-color, rgba(148,163,184,0.16)); border-radius: 14px; padding: 18px 16px 12px; }
         .chart-svg { width: 100%; height: 215px; display: block; overflow: visible; }
-        .bar-col { cursor: pointer; }
-        .bar-col:hover .seg { filter: brightness(1.1); }
+        .bar-col {
+          cursor: pointer;
+          transform-box: fill-box;
+          transform-origin: center bottom;
+          animation: barRise 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+          transition: opacity 0.16s ease, filter 0.16s ease;
+        }
+        .chart-svg:hover .bar-col:not(:hover) { opacity: 0.46; }
+        .bar-col:hover .seg { filter: brightness(1.08); }
         .axis { position: relative; height: 18px; margin-top: 8px; font-size: 0.68rem; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
         .axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
         .loading { text-align: center; padding: 80px 0; font-size: 0.85rem; color: var(--secondary-text-color); }
@@ -755,11 +785,17 @@ class MyJPSCombinedCard extends HTMLElement {
             <span style="font-weight:500;">· Grid: <strong style="color:var(--primary-text-color)">${totalGrid.toFixed(3)} kWh</strong> · Solar: <strong style="color:#16a34a">${totalSolar.toFixed(3)} kWh</strong></span>
           </div>
           <div class="controls">
-            <select class="iv-sel" id="ivSel" aria-label="Interval">
-              ${["Hourly", "Daily", "Weekly", "Monthly"]
-                .map((opt) => `<option value="${opt}" ${this._interval === opt ? "selected" : ""}>${opt}</option>`)
-                .join("")}
-            </select>
+            <div class="iv-wrap">
+              <button class="iv-trigger" id="ivTrigger" type="button" aria-haspopup="listbox">
+                <span>${this._interval}</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.75"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div class="iv-menu" id="ivMenu" hidden>
+                ${["Hourly", "Daily", "Weekly", "Monthly"]
+                  .map((opt) => `<button class="iv-opt ${this._interval === opt ? "active" : ""}" data-iv="${opt}" type="button"><span>${opt}</span>${this._interval === opt ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>` : ""}</button>`)
+                  .join("")}
+              </div>
+            </div>
             <div class="date-pill">
               <button class="nav-btn" id="btnPrev" title="Previous ${stepUnit}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
               <span class="date-lbl">${this._dateLabel()}<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.7"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span>
@@ -783,12 +819,32 @@ class MyJPSCombinedCard extends HTMLElement {
       </div>
     `;
 
-    const sel = this.shadowRoot.getElementById("ivSel");
-    if (sel) {
-      sel.addEventListener("change", () => {
-        this._interval = sel.value;
-        this._lastFetchKey = "";
-        this._refreshData();
+    const ivTrigger = this.shadowRoot.getElementById("ivTrigger");
+    const ivMenu = this.shadowRoot.getElementById("ivMenu");
+    if (ivTrigger && ivMenu) {
+      ivTrigger.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this._ivMenuOpen = !this._ivMenuOpen;
+        ivMenu.hidden = !this._ivMenuOpen;
+      });
+      ivMenu.querySelectorAll(".iv-opt").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const nextIv = btn.dataset.iv;
+          this._ivMenuOpen = false;
+          ivMenu.hidden = true;
+          if (nextIv && nextIv !== this._interval) {
+            this._interval = nextIv;
+            this._lastFetchKey = "";
+            this._refreshData();
+          }
+        });
+      });
+      this.shadowRoot.addEventListener("click", () => {
+        if (this._ivMenuOpen) {
+          this._ivMenuOpen = false;
+          ivMenu.hidden = true;
+        }
       });
     }
     const prev = this.shadowRoot.getElementById("btnPrev");
