@@ -269,6 +269,50 @@
         return { response: { usage: usageByAcct[acct]?.[iv] || [] } };
       },
     };
+
+    const params = new URLSearchParams(window.location.search);
+    const viewParam = params.get("view");
+    const themeParam = params.get("theme");
+    const isStatic = params.has("static");
+    if (themeParam) applyTheme(themeParam);
+
+    if (isStatic) {
+      const noAnim = document.createElement("style");
+      noAnim.textContent = "*, *::before, *::after { animation: none !important; transition: none !important; }";
+      card.shadowRoot?.appendChild(noAnim.cloneNode(true));
+    }
+
+    if (viewParam) {
+      setTimeout(() => {
+        const ivBtn = card.shadowRoot?.querySelector("#ivTrigger");
+        if (ivBtn) ivBtn.click();
+        const opt = card.shadowRoot?.querySelector(`.iv-opt[data-iv="${viewParam}"]`);
+        if (opt) opt.click();
+        setTimeout(() => {
+          if (isStatic) {
+            const noAnim = document.createElement("style");
+            noAnim.textContent = "*, *::before, *::after { animation: none !important; transition: none !important; }";
+            card.shadowRoot?.appendChild(noAnim.cloneNode(true));
+          }
+          const cols = card.shadowRoot?.querySelectorAll(".bar-col") || [];
+          const pick =
+            viewParam === "Monthly"
+              ? cols[11]
+              : viewParam === "Weekly"
+              ? cols[6]
+              : cols[6];
+          if (pick) pick.dispatchEvent(new MouseEvent("mouseenter"));
+        }, 250);
+      }, 220);
+    } else if (isStatic) {
+      setTimeout(() => {
+        const noAnim = document.createElement("style");
+        noAnim.textContent = "*, *::before, *::after { animation: none !important; transition: none !important; }";
+        card.shadowRoot?.appendChild(noAnim.cloneNode(true));
+        const col = card.shadowRoot?.querySelectorAll(".bar-col")?.[6];
+        if (col) col.dispatchEvent(new MouseEvent("mouseenter"));
+      }, 250);
+    }
   </script>
 </body>
 

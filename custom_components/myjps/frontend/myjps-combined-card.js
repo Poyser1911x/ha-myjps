@@ -726,7 +726,8 @@ class MyJPSCombinedCard extends HTMLElement {
           border: 1px solid rgba(34, 197, 94, 0.42);
           border-radius: 11px; padding: 10px 13px;
           font-size: 0.76rem; box-shadow: 0 12px 28px rgba(0,0,0,0.34);
-          min-width: 220px; pointer-events: none; z-index: 5;
+          min-width: 235px; pointer-events: none; z-index: 5;
+          white-space: nowrap;
         }
         .tooltip[hidden] { display: none; }
         .tt-head { font-weight: 700; color: #94a3b8; margin-bottom: 6px; font-size: 0.72rem; }
@@ -869,7 +870,7 @@ class MyJPSCombinedCard extends HTMLElement {
           const sol = solarVals[i] || 0;
           const tot = gridSum + sol;
           const pct = (((i * (bw + gap) + bw / 2) / w) * 100).toFixed(2);
-          tt.style.left = `${Math.min(Math.max(Number(pct), 16), 84)}%`;
+          tt.style.left = `${Math.min(Math.max(Number(pct), 16), 80)}%`;
           tt.innerHTML = `
             <div class="tt-head">${this._esc(b?.tip || "")}</div>
             ${rows}

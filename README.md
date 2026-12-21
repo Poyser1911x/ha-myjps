@@ -2,7 +2,9 @@
 
 Home Assistant custom integration, built-in sidebar dashboard, and Lovelace card for **Jamaica Public Service (`MyJPS`)**.
 
-Tracks live electricity usage (hourly, daily, weekly, monthly), billing balances, cycle budget projections, meter service status checks, bill PDFs, notifications, and optional islandwide outages.
+Tracks live electricity usage (hourly, daily, weekly, monthly), billing balances, cycle budget projections, meter service status checks, bill PDFs, notifications, optional islandwide outages, and optional combined whole-property solar savings.
+
+> **Jump to:** [Screenshots](#screenshots) · [Combined Solar & Deye Integration](#combined-solar--deye-integration) · [Features](#features) · [Installation](#installation) · [Services](#services)
 
 ![MyJPS Energy Dashboard Demo](docs/dashboard-demo.png)
 
@@ -15,6 +17,43 @@ Tracks live electricity usage (hourly, daily, weekly, monthly), billing balances
 | Dark Theme & Daily View | Unread Alerts Modal |
 | :---: | :---: |
 | ![Dark Theme and Daily View](docs/demo-dark.png) | ![Unread Alerts Modal](docs/demo-alerts-modal.png) |
+
+## Combined Solar & Deye Integration
+
+Optionally display a **Combined Property Energy** card at the top of the dashboard that stacks **all discovered JPS accounts** together with **whole-property Solar production (`kWh`)** and calculates estimated **Solar Savings (`~JMD`)** across every hour, day, week, and month.
+
+- **Zero hardcoded sensor names** — uses Home Assistant's native entity pickers, so it works with **DeyeCloud**, **Sunsynk**, **Solarman**, **Enphase**, or any energy sensor with `state_class: total_increasing`.
+- **Zero ongoing solar API calls** — reads live & historical solar data straight from Home Assistant's **Long-Term Statistics** (`recorder/statistics_during_period`).
+- **Multi-account accurate** — ideal when one inverter/station feeds multiple JPS meters (never pretends to split solar per meter).
+- **Theme-matched flush stacked chart** — custom Fire-tablet-safe interval dropdown, rounded bar hover spotlight, and crisp breakdown tooltips.
+
+### Solar Savings Demo Cards
+
+| Daily Savings (`Dec 10 – Dec 20`) | Weekly Savings (`Oct 25 – Dec 20`) | Monthly Savings (`Jan – Dec 2026`) |
+| :---: | :---: | :---: |
+| ![Combined Daily Solar Savings](docs/demo-combined-daily.png) | ![Combined Weekly Solar Savings](docs/demo-combined-weekly.png) | ![Combined Monthly Solar Savings](docs/demo-combined-monthly.png) |
+
+### Setup (DeyeCloud, Sunsynk, Solarman, etc.)
+1. Go to **Settings → Devices & Services → MyJPS → Configure → General & Solar Settings**.
+2. Enable **Show Combined Property Energy card**.
+3. Pick your sensors using the dropdowns:
+   - **Solar production energy sensor (`kWh`)** — required to show the card (e.g. `Solar Generation Today` from DeyeCloud or Sunsynk).
+   - **Solar battery SOC sensor (`%`)** — optional, shown in the **Whole Property · Solar** strip.
+   - **Solar load power sensor (`W`/`kW`)** — optional, auto-converts `W` → `kW`.
+4. Click **Submit** and refresh the **MyJPS** dashboard.
+
+### One-Time Deye Cloud Backfill (Optional)
+Home Assistant's Long-Term Statistics only begin recording from the day you add your solar integration to HA. If you use **Deye Cloud**, you can run a **one-time backfill** right inside MyJPS to import older daily & monthly solar history:
+
+1. Create or open your app at [developer.deyecloud.com](https://developer.deyecloud.com) (**Application** tab) to get your **App ID** and **App Secret**.
+2. Note your region's **Base URL**:
+   - **EU / Global:** `https://eu1-developer.deyecloud.com/v1.0` *(default)*
+   - **US / Americas:** `https://us1-developer.deyecloud.com/v1.0`
+3. In Home Assistant, go to **Settings → Devices & Services → MyJPS → Configure → Backfill Solar History (One-time Deye Cloud import)**.
+4. Enter your Deye **Base URL**, **Email**, **Password**, **App ID**, **App Secret**, optional **Station ID** *(auto-picks your first station if blank)*, **Start month** (`YYYY-MM`), and **End month** (`YYYY-MM`).
+5. Click **Submit**.
+
+> **Privacy & Quota:** The backfill makes only **~3–4 API calls one time**, saves daily and monthly `kWh` totals permanently to `.storage/myjps_solar_backfill` (automatically deriving monthly totals from daily records if needed), **never runs on a timer**, and **immediately discards your Deye password and App Secret** without saving them.
 
 ## Features
 - **Built-in sidebar dashboard (`⚡ MyJPS`):** Automatically discovers every linked JPS account with live outage, clickable unread alerts (**Mark as read**), a manual **Refresh** button, and a **16-theme picker** (defaulting to JPS **Light** / **Dark**). Can be toggled on/off anytime from **Configure**.
@@ -72,6 +111,8 @@ show_bills: true
 - `myjps.get_meter_status_details` — Fetches full details and hourly readings for a past meter status check.
 - `myjps.mark_notification_read` — Marks a MyJPS notification as read.
 - `myjps.refresh` — Manually refreshes all MyJPS sensors immediately.
+- `myjps.get_solar_config` — Returns the configured optional solar entity IDs for the combined card.
+- `myjps.get_solar_backfill` — Returns persisted one-time daily & monthly solar backfill totals.
 
 ```yaml
 action: myjps.get_usage_history
