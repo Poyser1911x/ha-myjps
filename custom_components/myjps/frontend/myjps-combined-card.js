@@ -1,5 +1,5 @@
 /**
- * MyJPS Combined Property Energy Card (v2.4.8)
+ * MyJPS Combined Property Energy Card (v2.4.9)
  *
  * Stacks all discovered JPS accounts + an optional whole-property Solar
  * energy sensor (from Home Assistant Long-Term Statistics — zero extra
@@ -254,8 +254,8 @@ class MyJPSCombinedCard extends HTMLElement {
     let totalProj = 0;
     let totalBudget = 0;
     let earliestDue = "";
-    let rateSum = 0;
-    let rateCount = 0;
+    let rateAmtSum = 0;
+    let rateKwhSum = 0;
 
     for (const a of this._accounts) {
       const p = String(a.prefix || "").replace(/^sensor\./, "");
@@ -291,11 +291,11 @@ class MyJPSCombinedCard extends HTMLElement {
       totalBudget += rawBud > 0 ? rawBud : lastBillAmt > 0 ? Math.ceil(lastBillAmt / 5000) * 5000 : 10000;
 
       if (lastBillAmt > 0 && lastBillKwh >= 0.1) {
-        rateSum += lastBillAmt / lastBillKwh;
-        rateCount += 1;
+        rateAmtSum += lastBillAmt;
+        rateKwhSum += lastBillKwh;
       } else if (cj > 0 && ck >= 0.1) {
-        rateSum += cj / ck;
-        rateCount += 1;
+        rateAmtSum += cj;
+        rateKwhSum += ck;
       }
 
       const due = dueEnt?.state;
@@ -304,7 +304,7 @@ class MyJPSCombinedCard extends HTMLElement {
       }
     }
 
-    const blendedRate = rateCount > 0 ? rateSum / rateCount : 0;
+    const blendedRate = rateKwhSum > 0 ? rateAmtSum / rateKwhSum : 0;
     const sc = this._solarConfig || {};
     const solarToday = this._entityStateNum(sc.solar_energy_entity);
     const battSoc = sc.solar_battery_entity ? this._entityStateNum(sc.solar_battery_entity) : null;
@@ -413,8 +413,10 @@ class MyJPSCombinedCard extends HTMLElement {
           if (!Number.isFinite(ch) || ch <= 0) continue;
           const dt = new Date(r.start);
           const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
-          // Keep the larger/fresher value so a partial first HA day doesn't overwrite a full backfilled day.
-          if (!(unifiedDaily[iso] > 0) || ch >= unifiedDaily[iso]) {
+          // Always prefer live HA stats for today and any day missing from backfill;
+          // keep completed backfilled past days intact so switching sensors (e.g.
+          // generation -> consumption) doesn't mix metrics.
+          if (iso >= this._todayIso() || !(unifiedDaily[iso] > 0)) {
             unifiedDaily[iso] = ch;
           }
         }
@@ -517,7 +519,7 @@ class MyJPSCombinedCard extends HTMLElement {
   _buildGlanceHtml(s) {
     return `
       <span class="sg-tag">Whole Property · Solar</span>
-      <span class="sg-pill"><span class="dot solar"></span>Solar Today: <strong>${s.solarToday.toFixed(2)} kWh</strong></span>
+      <span class="sg-pill"><span class="dot solar"></span>Solar Used Today: <strong>${s.solarToday.toFixed(2)} kWh</strong></span>
       ${s.battSoc !== null ? `<span class="sg-pill"><span class="dot batt"></span>Battery: <strong>${Math.round(s.battSoc)}%</strong></span>` : ""}
       ${s.loadKw !== null ? `<span class="sg-pill"><span class="dot load"></span>Load: <strong>${s.loadKw.toFixed(2)} kW</strong></span>` : ""}
     `;
@@ -793,8 +795,8 @@ class MyJPSCombinedCard extends HTMLElement {
         <div class="chart-head">
           <div class="legend">
             ${legendAccts}
-            <span class="leg-item"><span class="swatch" style="background:linear-gradient(180deg,#22c55e,#15803d)"></span>Solar (Whole Property)</span>
-            <span style="font-weight:500;">· Grid: <strong style="color:var(--primary-text-color)">${totalGrid.toFixed(3)} kWh</strong> · Solar: <strong style="color:#16a34a">${totalSolar.toFixed(3)} kWh</strong></span>
+            <span class="leg-item"><span class="swatch" style="background:linear-gradient(180deg,#22c55e,#15803d)"></span>Solar Used (Whole Property)</span>
+            <span style="font-weight:500;">· Grid: <strong style="color:var(--primary-text-color)">${totalGrid.toFixed(3)} kWh</strong> · Solar Used: <strong style="color:#16a34a">${totalSolar.toFixed(3)} kWh</strong></span>
           </div>
           <div class="controls">
             <div class="iv-wrap">
@@ -886,7 +888,7 @@ class MyJPSCombinedCard extends HTMLElement {
           tt.innerHTML = `
             <div class="tt-head">${this._esc(b?.tip || "")}</div>
             ${rows}
-            <div class="tt-row"><span class="tt-lbl"><span class="swatch" style="background:linear-gradient(180deg,#22c55e,#15803d)"></span>Solar (Whole Property)</span><strong>${sol.toFixed(3)} kWh</strong></div>
+            <div class="tt-row"><span class="tt-lbl"><span class="swatch" style="background:linear-gradient(180deg,#22c55e,#15803d)"></span>Solar Used (Whole Property)</span><strong>${sol.toFixed(3)} kWh</strong></div>
             <div class="tt-row tt-total"><span>Total Energy</span><span>${tot.toFixed(3)} kWh</span></div>
             ${s.blendedRate > 0 ? `<div class="tt-row"><span>Grid Cost</span><span class="tt-cost">${this._fmtMoney(gridSum * s.blendedRate, true)}</span></div><div class="tt-row"><span>Solar Saved</span><span class="tt-saved">${this._fmtMoney(sol * s.blendedRate, true)}</span></div>` : ""}
           `;

@@ -35,13 +35,13 @@
       },
       "settings": {
         "title": "General & Solar Settings",
-        "description": "Update polling, outage, and optional combined solar view settings.",
+        "description": "Update polling, outage, and optional combined solar view settings. For accurate Solar Savings, pick your inverter's Daily Consumption (load) energy sensor rather than raw PV generation.",
         "data": {
           "enable_outages": "Include public JPS live outages",
           "show_in_sidebar": "Show MyJPS dashboard in sidebar",
           "scan_interval": "Poll interval (minutes)",
           "show_combined_card": "Show Combined Property Energy card (when solar sensor is set)",
-          "solar_energy_entity": "Solar production energy sensor (kWh, optional)",
+          "solar_energy_entity": "Solar load / consumption energy sensor (kWh, optional)",
           "solar_battery_entity": "Solar battery SOC sensor (%, optional)",
           "solar_load_entity": "Solar load power sensor (W/kW, optional)"
         }

@@ -34,6 +34,29 @@ def _normalize_base_url(base_url: str) -> str:
     return url
 
 
+def _extract_solar_used(item: dict[str, Any]) -> float | None:
+    """Return load energy served by solar/battery (consumptionValue - purchaseValue).
+
+    Excludes excess PV generation still stored in the battery or exported.
+    Falls back to generationValue only if consumptionValue is unavailable.
+    """
+    cons = item.get("consumptionValue")
+    if cons is not None:
+        try:
+            cons_f = float(cons)
+            purch_f = float(item.get("purchaseValue") or 0.0)
+            return round(max(0.0, cons_f - purch_f), 3)
+        except (TypeError, ValueError):
+            pass
+    gen = item.get("generationValue")
+    if gen is not None:
+        try:
+            return round(max(0.0, float(gen)), 3)
+        except (TypeError, ValueError):
+            pass
+    return None
+
+
 def _iter_months(start_ym: str, end_ym: str) -> list[tuple[int, int]]:
     sy, sm = int(start_ym[:4]), int(start_ym[5:7])
     ey, em = int(end_ym[:4]), int(end_ym[5:7])
@@ -156,12 +179,9 @@ async def async_fetch_deye_history(
             for it in items:
                 iy = it.get("year") or yr
                 im = it.get("month")
-                val = it.get("generationValue")
+                val = _extract_solar_used(it)
                 if im and val is not None:
-                    try:
-                        monthly_out[f"{int(iy):04d}-{int(im):02d}"] = round(float(val), 3)
-                    except (TypeError, ValueError):
-                        continue
+                    monthly_out[f"{int(iy):04d}-{int(im):02d}"] = val
 
     # 2. Daily totals for each requested month (granularity=2)
     today_iso = date.today().isoformat()
@@ -191,13 +211,10 @@ async def async_fetch_deye_history(
                 iy = it.get("year") or yr
                 im = it.get("month") or mo
                 iday = it.get("day")
-                val = it.get("generationValue")
+                val = _extract_solar_used(it)
                 if iday and val is not None:
-                    try:
-                        key = f"{int(iy):04d}-{int(im):02d}-{int(iday):02d}"
-                        daily_out[key] = round(float(val), 3)
-                    except (TypeError, ValueError):
-                        continue
+                    key = f"{int(iy):04d}-{int(im):02d}-{int(iday):02d}"
+                    daily_out[key] = val
 
     # Fallback: derive monthly totals by summing fetched daily totals if Deye
     # returned no monthly items for granularity=3 (e.g. strict startAt format).
