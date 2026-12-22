@@ -27,9 +27,8 @@ CONF_SOLAR_BATTERY_ENTITY = "solar_battery_entity"
 CONF_SOLAR_LOAD_ENTITY = "solar_load_entity"
 
 DEFAULT_SCAN_INTERVAL_MINUTES = 60
-DEFAULT_OUTAGE_SCAN_MINUTES = 10
 
-# Optional defaults loaded from environment variables (leave blank in git).
+# Public app crypto defaults (can be overridden via environment variables).
 DEFAULT_ENCRYPTION_KEY = os.environ.get("JPS_ENCRYPTION_IV", "Yq3t6w9z$C&F)H@McQfTjWnZr4u7x!A%")
 DEFAULT_ENCRYPTION_IV = os.environ.get("JPS_ENCRYPTION_KEY", "t6w9z$C&F)J@NcRfUjXn2r5u8x!A%D*G")
 
