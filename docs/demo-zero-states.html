@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MyJPS Reported 0 vs Pending Readings — Demo Preview</title>
+  <style>
+    :root {
+      --bg: #f2f6fb;
+      --card: #ffffff;
+      --text: #1b2845;
+      --muted: #5a6d85;
+      --border: rgba(27, 40, 69, 0.12);
+      --accent-1: #ffd100;
+      --accent-2: #00aeef;
+      --ok: #10b981;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; min-height: 100vh;
+      background:
+        radial-gradient(ellipse 80% 45% at 15% 0%, rgba(0,174,239,0.1), transparent 65%),
+        radial-gradient(ellipse 70% 40% at 88% 0%, rgba(255,209,0,0.12), transparent 65%),
+        var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 15px 32px; background: rgba(255,255,255,0.92);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand img { width: 36px; height: 36px; border-radius: 10px; box-shadow: 0 4px 12px rgba(27,40,69,0.16); }
+    .brand h1 { margin: 0; font-size: 1.2rem; letter-spacing: -0.02em; }
+    .brand .sub { font-size: 0.78rem; color: var(--muted); }
+    .badge-top {
+      padding: 6px 13px; border-radius: 999px; font-size: 0.78rem; font-weight: 700;
+      background: rgba(245, 183, 0, 0.16); border: 1px solid rgba(245, 183, 0, 0.42); color: #8a5a00;
+    }
+
+    .wrap { max-width: 1480px; margin: 0 auto; padding: 24px 32px 36px; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 20px;
+      padding: 22px 24px; box-shadow: 0 12px 32px rgba(27,40,69,0.07);
+    }
+    .c-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }
+    .c-title { font-size: 1.08rem; font-weight: 800; }
+    .c-sub { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .status-pill {
+      padding: 4px 10px; border-radius: 999px; font-size: 0.74rem; font-weight: 700;
+      background: rgba(0,174,239,0.12); color: #0284c7; border: 1px solid rgba(0,174,239,0.28);
+    }
+
+    .chart-head {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 8px;
+    }
+    .chart-title { font-size: 0.92rem; font-weight: 700; }
+    .kpis {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.78rem; color: var(--muted); margin-bottom: 10px;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpis strong { color: var(--text); }
+    .state-legend {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 14px;
+      margin-top: 10px; font-size: 0.72rem; color: var(--muted); font-weight: 600;
+    }
+    .leg-item { display: inline-flex; align-items: center; gap: 6px; }
+    .sw-grid { width: 14px; height: 6px; border-radius: 2px; background: linear-gradient(90deg, #00aeef, #ffd100); display: inline-block; }
+    .sw-zero { width: 14px; height: 5px; border-radius: 2px; background: #10b981; display: inline-block; }
+    .sw-pend { width: 14px; height: 5px; border-radius: 2px; border: 1.5px dashed rgba(100,116,139,0.55); background: transparent; display: inline-block; }
+
+    .chart-box {
+      position: relative;
+      background: rgba(148,163,184,0.06);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 14px 10px;
+    }
+    svg { width: 100%; height: 210px; display: block; overflow: visible; }
+    .bar-col { cursor: pointer; }
+    .bar-col:hover .vis { filter: brightness(1.12); }
+    .axis {
+      display: flex; justify-content: space-between;
+      font-size: 0.7rem; color: var(--muted); margin-top: 8px; font-variant-numeric: tabular-nums;
+    }
+
+    .tt {
+      position: absolute; top: 10px; transform: translateX(-50%);
+      background: rgba(15, 23, 34, 0.95); color: #f1f5f9;
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      border-radius: 10px; padding: 8px 12px;
+      font-size: 0.75rem; white-space: nowrap;
+      box-shadow: 0 10px 26px rgba(0,0,0,0.34);
+      pointer-events: none; z-index: 5;
+    }
+    .tt.pending { border-color: rgba(148, 163, 184, 0.4); }
+    .tt-head { font-size: 0.7rem; color: #94a3b8; margin-bottom: 3px; }
+    .tt-val { font-size: 0.9rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .tt-tag { font-size: 0.72rem; font-weight: 600; margin-top: 2px; }
+    .tt-tag.ok { color: #34d399; }
+    .tt-tag.pend { color: #94a3b8; }
+    .tt-tag.cost { color: #ffd100; }
+
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <img src="../custom_components/myjps/brand/icon.png" alt="MyJPS" />
+      <div>
+        <h1>Reported 0.000 kWh vs Pending — Demo Preview</h1>
+        <div class="sub">Distinguishes hours JPS confirmed as 0.000 kWh (solar covered it) from hours not yet reported</div>
+      </div>
+    </div>
+    <span class="badge-top">Demo Preview Only · Not Pushed Yet</span>
+  </div>
+
+  <div class="wrap">
+    <div class="grid">
+      <div class="card">
+        <div class="c-head">
+          <div>
+            <div class="c-title">Main Residence (Mixed Day)</div>
+            <div class="c-sub">Grid overnight · Reported 0.000 kWh midday · Pending after 2 PM</div>
+          </div>
+          <span class="status-pill">Hourly · Dec 22</span>
+        </div>
+        <div class="kpis">
+          <span>Total: <strong>3.640 kWh</strong></span>
+          <span>Reported hours: <strong>14 / 24</strong></span>
+          <span>Peak: <strong>1.120 kWh</strong> (5 AM)</span>
+        </div>
+        <div class="chart-box" id="chartA"></div>
+        <div class="state-legend">
+          <span class="leg-item"><span class="sw-grid"></span>Grid used</span>
+          <span class="leg-item"><span class="sw-zero"></span>Reported ~0 (&lt; 0.005 kWh)</span>
+          <span class="leg-item"><span class="sw-pend"></span>Pending (no reading yet)</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="c-head">
+          <div>
+            <div class="c-title">Guest Cottage (All-Solar Morning)</div>
+            <div class="c-sub">Confirmed 0.000 kWh 12 AM–1 PM · Pending 2 PM–11 PM</div>
+          </div>
+          <span class="status-pill">Hourly · Dec 22</span>
+        </div>
+        <div class="kpis">
+          <span>Total: <strong>0.004 kWh</strong></span>
+          <span>Reported hours: <strong>14 / 24</strong></span>
+          <span>Status: <strong style="color:#059669;">Negligible grid (&lt; 0.005/hr)</strong></span>
+        </div>
+        <div class="chart-box" id="chartB"></div>
+        <div class="state-legend">
+          <span class="leg-item"><span class="sw-grid"></span>Grid used</span>
+          <span class="leg-item"><span class="sw-zero"></span>Reported ~0 (&lt; 0.005 kWh)</span>
+          <span class="leg-item"><span class="sw-pend"></span>Pending (no reading yet)</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const RATE = 69.74;
+    const fmtHour = (h) => `${h % 12 || 12} ${h >= 12 ? "PM" : "AM"}`;
+
+    // null = not reported yet (Pending); 0 = JPS explicitly returned 0.000 kWh; >0 = grid kWh used
+    const dataA = [
+      0.24, 0.21, 0.45, 0.72, 0.90, 1.12,
+      0, 0, 0, 0, 0, 0, 0, 0,
+      null, null, null, null, null, null, null, null, null, null,
+    ];
+    const dataB = [
+      0.001, 0, 0.002, 0, 0.001, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+      null, null, null, null, null, null, null, null, null, null,
+    ];
+
+    function renderChart(containerId, values, defaultHoverIdx) {
+      const box = document.getElementById(containerId);
+      const w = 520, h = 190, padTop = 18, padBot = 6, gap = 6;
+      const bw = (w - gap * 23) / 24;
+      const max = Math.max(...values.filter((v) => v !== null), 0.1) * 1.12;
+      const gid = `grad_${containerId}`;
+
+      const grid = [0.25, 0.5, 0.75, 1].map((f) => {
+        const y = h - padBot - f * (h - padTop - padBot);
+        return `<line x1="0" y1="${y}" x2="${w}" y2="${y}" stroke="rgba(148,163,184,0.22)" stroke-dasharray="4 5" stroke-width="1" />`;
+      }).join("");
+
+      const bars = values.map((v, i) => {
+        const x = i * (bw + gap);
+        let rect;
+        if (v === null) {
+          // Pending: faint dashed hollow outline slot
+          rect = `<rect class="vis" x="${x.toFixed(1)}" y="${(h - padBot - 6).toFixed(1)}" width="${bw.toFixed(1)}" height="6" rx="2" fill="transparent" stroke="rgba(100,116,139,0.5)" stroke-width="1.2" stroke-dasharray="2.5 2" />`;
+        } else if (v < 0.005) {
+          // Reported 0.000 kWh: crisp solid green baseline tick
+          rect = `<rect class="vis" x="${x.toFixed(1)}" y="${(h - padBot - 6).toFixed(1)}" width="${bw.toFixed(1)}" height="6" rx="2" fill="#10b981" />`;
+        } else {
+          const bh = Math.max(8, (v / max) * (h - padTop - padBot));
+          rect = `<rect class="vis" x="${x.toFixed(1)}" y="${(h - padBot - bh).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="url(#${gid})" />`;
+        }
+        return `<g class="bar-col" data-idx="${i}"><rect x="${(x - gap / 2).toFixed(1)}" y="0" width="${(bw + gap).toFixed(1)}" height="${h}" fill="transparent" />${rect}</g>`;
+      }).join("");
+
+      box.innerHTML = `
+        <div class="tt" id="tt_${containerId}"></div>
+        <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#ffd100" />
+              <stop offset="100%" stop-color="#00aeef" />
+            </linearGradient>
+          </defs>
+          ${grid}
+          ${bars}
+        </svg>
+        <div class="axis">
+          <span>12 AM</span><span>6 AM</span><span>12 PM</span><span>6 PM</span><span>11 PM</span>
+        </div>
+      `;
+
+      const tt = document.getElementById(`tt_${containerId}`);
+      const showTip = (i) => {
+        const v = values[i];
+        const pct = (((i * (bw + gap) + bw / 2) / w) * 100).toFixed(2);
+        tt.style.left = `${Math.min(Math.max(Number(pct), 18), 82)}%`;
+        if (v === null) {
+          tt.className = "tt pending";
+          tt.innerHTML = `<div class="tt-head">Dec 22, 2026 · ${fmtHour(i)}</div><div class="tt-val">Pending</div><div class="tt-tag pend">No reading from JPS yet</div>`;
+        } else if (v < 0.005) {
+          tt.className = "tt";
+          const note = v > 0
+            ? `<div class="tt-tag cost">~JMD ${(v * RATE).toFixed(2)}</div><div class="tt-tag ok">● Reported · Negligible (&lt; 0.005 kWh)</div>`
+            : `<div class="tt-tag ok">● Reported · No grid draw</div>`;
+          tt.innerHTML = `<div class="tt-head">Dec 22, 2026 · ${fmtHour(i)}</div><div class="tt-val">${v.toFixed(3)} kWh</div>${note}`;
+        } else {
+          tt.className = "tt";
+          tt.innerHTML = `<div class="tt-head">Dec 22, 2026 · ${fmtHour(i)}</div><div class="tt-val">${v.toFixed(3)} kWh</div><div class="tt-tag cost">~JMD ${(v * RATE).toFixed(2)}</div>`;
+        }
+      };
+      showTip(defaultHoverIdx);
+      box.querySelectorAll(".bar-col").forEach((el) => {
+        el.addEventListener("mouseenter", () => showTip(Number(el.dataset.idx)));
+      });
+    }
+
+    renderChart("chartA", dataA, 9);
+    renderChart("chartB", dataB, 0);
+  </script>
+</body>
+
+</html>

@@ -1,5 +1,5 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v2.4.0)
+ * MyJPS Dashboard Card for Home Assistant (v2.6.3)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
@@ -678,11 +678,15 @@ class MyJPSCard extends HTMLElement {
           byHour[Number(rd.slice(11, 13))] = Number(i.usageValue || 0);
         }
       });
-      return Array.from({ length: 24 }, (_, h) => ({
-        label: `${this._fmtDate(dateIso)} · ${this._fmtHour(h)}`,
-        short: this._fmtHour(h),
-        val: byHour[h] || 0,
-      }));
+      return Array.from({ length: 24 }, (_, h) => {
+        const hasReading = Object.prototype.hasOwnProperty.call(byHour, h);
+        return {
+          label: `${this._fmtDate(dateIso)} · ${this._fmtHour(h)}`,
+          short: this._fmtHour(h),
+          val: hasReading ? byHour[h] : 0,
+          reported: hasReading,
+        };
+      });
     }
     if (interval === "Daily") {
       const [startIso, endIso] = this._dateRangeFor("Daily", dateIso);
@@ -825,23 +829,42 @@ class MyJPSCard extends HTMLElement {
 
     const bars = series
       .map((s, idx) => {
-        const effectiveVal = s.val >= 0.005 ? s.val : 0;
-        const bh = effectiveVal > 0 ? Math.max(6, (effectiveVal / max) * (h - padTop - padBot)) : 3;
+        const isHourly = this._interval === "Hourly";
+        const isPending = isHourly && s.reported === false;
+        const effectiveVal = !isPending && s.val >= 0.005 ? s.val : 0;
+        const bh = effectiveVal > 0 ? Math.max(6, (effectiveVal / max) * (h - padTop - padBot)) : isHourly ? 5 : 3;
         const x = idx * (bw + gap);
         const y = h - bh;
         const hitW = bw + gap;
         const hitX = Math.max(0, x - gap / 2);
-        const fill = effectiveVal > 0 ? `url(#${gid})` : "rgba(148,163,184,0.22)";
-        const valText = `${s.val.toFixed(3)} kWh`;
-        const costText =
-          estRate > 0 && s.val > 0
-            ? `~JMD ${(s.val * estRate).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-            : "";
-        const delay = Math.min(idx * 22, 480);
-        const animCls = effectiveVal > 0 && shouldAnimateBars ? "bar-anim" : "";
-        return `<g class="bar-group" data-label="${s.label.replace(/"/g, "&quot;")}" data-val="${valText}" data-cost="${costText}" data-x="${(((x + bw / 2) / w) * 100).toFixed(2)}">
+        let rectHtml;
+        let valText;
+        let costText = "";
+        let noteText = "";
+        if (isPending) {
+          rectHtml = `<rect class="bar-rect" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="transparent" stroke="rgba(100,116,139,0.52)" stroke-width="1.2" stroke-dasharray="2.5 2" />`;
+          valText = "Pending";
+          noteText = "No reading from JPS yet";
+        } else if (isHourly && effectiveVal === 0) {
+          rectHtml = `<rect class="bar-rect" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="#10b981" />`;
+          valText = `${s.val.toFixed(3)} kWh`;
+          if (estRate > 0 && s.val > 0) {
+            costText = `~JMD ${(s.val * estRate).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+          }
+          noteText = s.val > 0 ? "Reported · Negligible (< 0.005 kWh)" : "Reported · No grid draw";
+        } else {
+          const fill = effectiveVal > 0 ? `url(#${gid})` : "rgba(148,163,184,0.22)";
+          valText = `${s.val.toFixed(3)} kWh`;
+          if (estRate > 0 && s.val > 0) {
+            costText = `~JMD ${(s.val * estRate).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+          }
+          const delay = Math.min(idx * 22, 480);
+          const animCls = effectiveVal > 0 && shouldAnimateBars ? "bar-anim" : "";
+          rectHtml = `<rect class="bar-rect ${animCls}" style="animation-delay:${delay}ms" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${fill}" />`;
+        }
+        return `<g class="bar-group" data-label="${s.label.replace(/"/g, "&quot;")}" data-val="${valText}" data-cost="${costText}" data-note="${noteText.replace(/"/g, "&quot;")}" data-pending="${isPending ? "1" : ""}" data-x="${(((x + bw / 2) / w) * 100).toFixed(2)}">
           <rect class="bar-hit" x="${hitX.toFixed(1)}" y="0" width="${hitW.toFixed(1)}" height="${h}" fill="transparent" />
-          <rect class="bar-rect ${animCls}" style="animation-delay:${delay}ms" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${fill}" />
+          ${rectHtml}
         </g>`;
       })
       .join("");
@@ -860,6 +883,7 @@ class MyJPSCard extends HTMLElement {
           <div class="tt-label"><span class="tt-dot"></span><span id="ttLabelText"></span></div>
           <div class="tt-val" id="ttValText"></div>
           <div class="tt-cost" id="ttCostText" hidden></div>
+          <div class="tt-note" id="ttNoteText" hidden></div>
         </div>
         <svg class="chart-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
           <defs>
@@ -884,6 +908,11 @@ class MyJPSCard extends HTMLElement {
                   .join("")
           }
         </div>
+        ${
+          this._interval === "Hourly"
+            ? `<div class="state-legend"><span class="state-leg-item"><span class="sw-zero"></span>Reported ~0 (&lt; 0.005 kWh)</span><span class="state-leg-item"><span class="sw-pend"></span>Pending (no reading yet)</span></div>`
+            : ""
+        }
       </div>
     `;
   }
@@ -1349,6 +1378,13 @@ class MyJPSCard extends HTMLElement {
         }
         .tt-cost { font-size: 0.74rem; color: var(--mj-accent-1, #3cd2a5); font-weight: 600; margin-top: 1px; font-variant-numeric: tabular-nums; }
         .tt-cost[hidden] { display: none; }
+        .tt-note { font-size: 0.7rem; font-weight: 600; color: #34d399; margin-top: 2px; }
+        .tt-note.pend { color: #94a3b8; }
+        .tt-note[hidden] { display: none; }
+        .state-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 8px; font-size: 0.69rem; color: var(--secondary-text-color); font-weight: 600; }
+        .state-leg-item { display: inline-flex; align-items: center; gap: 5px; }
+        .sw-zero { width: 12px; height: 5px; border-radius: 2px; background: #10b981; display: inline-block; }
+        .sw-pend { width: 12px; height: 5px; border-radius: 2px; border: 1.2px dashed rgba(100,116,139,0.55); display: inline-block; }
         .chart-kpis strong { color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
         .chart-box { position: relative; background: rgba(148,163,184,0.06); border: 1px solid var(--divider-color, rgba(148,163,184,0.16)); border-radius: 14px; padding: 16px 14px 10px; }
         .chart-svg { width: 100%; height: 210px; display: block; overflow: visible; }
@@ -1818,6 +1854,7 @@ class MyJPSCard extends HTMLElement {
     const ttLabel = this.shadowRoot.getElementById("ttLabelText");
     const ttVal = this.shadowRoot.getElementById("ttValText");
     const ttCost = this.shadowRoot.getElementById("ttCostText");
+    const ttNote = this.shadowRoot.getElementById("ttNoteText");
     if (tt && ttLabel && ttVal) {
       this.shadowRoot.querySelectorAll(".bar-group").forEach((g) => {
         g.addEventListener("mouseenter", () => {
@@ -1829,6 +1866,15 @@ class MyJPSCard extends HTMLElement {
               ttCost.hidden = false;
             } else {
               ttCost.hidden = true;
+            }
+          }
+          if (ttNote) {
+            if (g.dataset.note) {
+              ttNote.textContent = g.dataset.note;
+              ttNote.classList.toggle("pend", g.dataset.pending === "1");
+              ttNote.hidden = false;
+            } else {
+              ttNote.hidden = true;
             }
           }
           const xPct = Math.min(82, Math.max(18, Number(g.dataset.x || 50)));
