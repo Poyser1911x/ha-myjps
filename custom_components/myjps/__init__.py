@@ -44,6 +44,7 @@ INTEGRATION_VERSION = json.loads(_MANIFEST_PATH.read_text(encoding="utf-8")).get
 CARD_URL = f"/myjps_static/myjps-card.js?v={INTEGRATION_VERSION}"
 CARD_PATH = Path(__file__).parent / "frontend" / "myjps-card.js"
 COMBINED_CARD_PATH = Path(__file__).parent / "frontend" / "myjps-combined-card.js"
+OUTAGE_MAP_PATH = Path(__file__).parent / "frontend" / "myjps-outage-map.js"
 PANEL_URL = f"/myjps_static/myjps-panel.js?v={INTEGRATION_VERSION}"
 PANEL_PATH = Path(__file__).parent / "frontend" / "myjps-panel.js"
 PDF_VIEWER_PATH = Path(__file__).parent / "frontend" / "pdf-viewer.html"
@@ -125,6 +126,7 @@ async def _async_register_card(hass: HomeAssistant) -> None:
         [
             StaticPathConfig("/myjps_static/myjps-card.js", str(CARD_PATH), cache_headers=False),
             StaticPathConfig("/myjps_static/myjps-combined-card.js", str(COMBINED_CARD_PATH), cache_headers=False),
+            StaticPathConfig("/myjps_static/myjps-outage-map.js", str(OUTAGE_MAP_PATH), cache_headers=False),
             StaticPathConfig("/myjps_static/myjps-panel.js", str(PANEL_PATH), cache_headers=False),
             StaticPathConfig("/myjps_static/pdf-viewer.html", str(PDF_VIEWER_PATH), cache_headers=False),
             StaticPathConfig("/myjps_static/icon.png", str(ICON_PATH), cache_headers=False),

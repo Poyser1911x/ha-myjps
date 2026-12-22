@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MyJPS Live Outage Map — Demo Preview</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #f2f6fb;
+      --card: #ffffff;
+      --text: #1b2845;
+      --muted: #5a6d85;
+      --border: rgba(27, 40, 69, 0.12);
+      --accent: #00aeef;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --ok: #10b981;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; min-height: 100vh;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 14px 28px; background: var(--card); border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand img { width: 36px; height: 36px; border-radius: 10px; box-shadow: 0 4px 12px rgba(27,40,69,0.16); }
+    .brand h1 { margin: 0; font-size: 1.2rem; letter-spacing: -0.02em; }
+    .brand .sub { font-size: 0.78rem; color: var(--muted); }
+    .chips { display: flex; gap: 10px; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 13px; border-radius: 999px;
+      font-size: 0.8rem; font-weight: 700;
+      border: 1px solid var(--border); background: rgba(27,40,69,0.04);
+    }
+    .chip.warn { background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.4); color: #b45309; }
+    .chip.preview { background: rgba(0, 174, 239, 0.12); border-color: rgba(0, 174, 239, 0.32); color: #0369a1; }
+
+    .wrap { max-width: 1520px; margin: 0 auto; padding: 20px 28px 32px; }
+    .map-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 20px; overflow: hidden;
+      box-shadow: 0 12px 34px rgba(27,40,69,0.08);
+      display: grid; grid-template-columns: 350px 1fr;
+      min-height: 600px;
+    }
+    .sidebar {
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column;
+      background: var(--card);
+    }
+    .sb-head {
+      padding: 16px 18px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sb-head h2 { margin: 0 0 4px; font-size: 1rem; font-weight: 800; }
+    .sb-stats { display: flex; gap: 12px; font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .sb-stats strong { color: var(--text); }
+    .list { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .item {
+      padding: 12px 13px; border-radius: 12px;
+      border: 1px solid var(--border); background: rgba(27,40,69,0.02);
+      cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .item:hover, .item.active {
+      border-color: var(--accent);
+      background: rgba(0, 174, 239, 0.07);
+    }
+    .it-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+    .it-name { font-size: 0.88rem; font-weight: 700; }
+    .badge {
+      font-size: 0.66rem; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+      text-transform: uppercase; letter-spacing: 0.03em;
+    }
+    .badge.unplanned { background: rgba(239,68,68,0.14); color: #dc2626; }
+    .badge.planned { background: rgba(245,158,11,0.16); color: #b45309; }
+    .it-meta { font-size: 0.75rem; color: var(--muted); line-height: 1.45; }
+    .it-meta strong { color: var(--text); }
+
+    #map { width: 100%; height: 600px; z-index: 1; }
+    .pin {
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 50%; color: #fff; font-weight: 800; font-size: 0.72rem;
+      border: 2.5px solid #fff;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
+    .pin.unplanned { background: #ef4444; }
+    .pin.planned { background: #f59e0b; }
+    .pin.home { background: #00aeef; font-size: 0.7rem; }
+
+    @media (max-width: 900px) {
+      .map-card { grid-template-columns: 1fr; }
+      #map { height: 420px; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <img src="../custom_components/myjps/brand/icon.png" alt="MyJPS" />
+      <div>
+        <h1>MyJPS Live Outage Map</h1>
+        <div class="sub">Sample Jamaica outage markers with click-to-focus list (also compatible with HA's built-in Map)</div>
+      </div>
+    </div>
+    <div class="chips">
+      <span class="chip preview">Demo Preview · Dummy Data</span>
+      <span class="chip warn" id="summaryChip">Active Outages: 5</span>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="map-card">
+      <div class="sidebar">
+        <div class="sb-head">
+          <h2>Active Grid Outages</h2>
+          <div class="sb-stats">
+            <span><strong id="outageCount">5</strong> outages</span>
+            <span>·</span>
+            <span><strong id="custCount">0</strong> customers affected</span>
+          </div>
+        </div>
+        <div class="list" id="outageList"></div>
+      </div>
+      <div id="map"></div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const HOME = { lat: 18.0179, lng: -76.7985, label: "Your Home (zone.home)" };
+    const OUTAGES = [
+      { id: "OUT-2026-001", address: "Half Way Tree Area", parish: "St. Andrew", type: "Unplanned", customers: 142, started: "Dec 21, 8:42 PM", eta: "Dec 21, 11:30 PM", lat: 18.0125, lng: -76.7986 },
+      { id: "OUT-2026-002", address: "Spanish Town Road", parish: "St. Catherine", type: "Planned", customers: 85, started: "Dec 21, 7:15 PM", eta: "Dec 22, 1:00 AM", lat: 17.9912, lng: -76.9574 },
+      { id: "OUT-2026-003", address: "Portmore Pines", parish: "St. Catherine", type: "Unplanned", customers: 210, started: "Dec 21, 8:55 PM", eta: "Investigating", lat: 17.9510, lng: -76.8790 },
+      { id: "OUT-2026-004", address: "Mandeville Central", parish: "Manchester", type: "Unplanned", customers: 64, started: "Dec 21, 6:30 PM", eta: "Dec 21, 10:45 PM", lat: 18.0417, lng: -77.5071 },
+      { id: "OUT-2026-005", address: "Montego Bay East", parish: "St. James", type: "Planned", customers: 120, started: "Dec 21, 8:00 PM", eta: "Dec 22, 2:00 AM", lat: 18.4762, lng: -77.8939 },
+    ];
+
+    const totalCust = OUTAGES.reduce((s, o) => s + o.customers, 0);
+    document.getElementById("outageCount").textContent = String(OUTAGES.length);
+    document.getElementById("custCount").textContent = totalCust.toLocaleString("en-US");
+    document.getElementById("summaryChip").textContent = `Active Outages: ${OUTAGES.length} (${totalCust.toLocaleString("en-US")} affected)`;
+
+    const map = L.map("map", { zoomControl: true }).setView([18.12, -77.28], 9);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors",
+      maxZoom: 19,
+    }).addTo(map);
+
+    const homeIcon = L.divIcon({
+      className: "",
+      html: `<div class="pin home" style="width:28px;height:28px;">H</div>`,
+      iconSize: [28, 28],
+      iconAnchor: [14, 14],
+    });
+    L.marker([HOME.lat, HOME.lng], { icon: homeIcon })
+      .addTo(map)
+      .bindPopup(`<strong>${HOME.label}</strong><br/>Reference point from Home Assistant`);
+
+    const markers = {};
+    const listEl = document.getElementById("outageList");
+    OUTAGES.forEach((o) => {
+      const size = Math.min(40, Math.max(26, 22 + Math.sqrt(o.customers) * 1.1));
+      const cls = o.type.toLowerCase() === "planned" ? "planned" : "unplanned";
+      const icon = L.divIcon({
+        className: "",
+        html: `<div class="pin ${cls}" style="width:${size}px;height:${size}px;">${o.customers}</div>`,
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2],
+      });
+      const m = L.marker([o.lat, o.lng], { icon })
+        .addTo(map)
+        .bindPopup(`
+          <div style="font-family:-apple-system,sans-serif;font-size:12px;line-height:1.45;">
+            <strong style="font-size:13px;">${o.address}</strong><br/>
+            <span>${o.parish} · <b>${o.type}</b></span><br/>
+            <span>Customers affected: <b>${o.customers}</b></span><br/>
+            <span>Started: ${o.started}</span><br/>
+            <span>ETA: ${o.eta}</span><br/>
+            <span style="color:#64748b;">Ref: ${o.id}</span>
+          </div>
+        `);
+      markers[o.id] = m;
+
+      const el = document.createElement("div");
+      el.className = "item";
+      el.dataset.id = o.id;
+      el.innerHTML = `
+        <div class="it-top">
+          <span class="it-name">${o.address}</span>
+          <span class="badge ${cls}">${o.type}</span>
+        </div>
+        <div class="it-meta">
+          ${o.parish} · <strong>${o.customers}</strong> affected<br/>
+          Started ${o.started} · ETA: ${o.eta}
+        </div>
+      `;
+      el.addEventListener("click", () => {
+        document.querySelectorAll(".item").forEach((x) => x.classList.remove("active"));
+        el.classList.add("active");
+        map.flyTo([o.lat, o.lng], 13, { duration: 0.6 });
+        m.openPopup();
+      });
+      listEl.appendChild(el);
+    });
+
+    // Open first outage popup by default for preview
+    setTimeout(() => {
+      const first = listEl.querySelector(".item");
+      if (first) first.classList.add("active");
+      markers[OUTAGES[0].id].openPopup();
+    }, 400);
+  </script>
+</body>
+
+</html>

@@ -32,4 +32,4 @@ DEFAULT_SCAN_INTERVAL_MINUTES = 60
 DEFAULT_ENCRYPTION_KEY = os.environ.get("JPS_ENCRYPTION_IV", "Yq3t6w9z$C&F)H@McQfTjWnZr4u7x!A%")
 DEFAULT_ENCRYPTION_IV = os.environ.get("JPS_ENCRYPTION_KEY", "t6w9z$C&F)J@NcRfUjXn2r5u8x!A%D*G")
 
-PLATFORMS = ["sensor", "binary_sensor", "button"]
+PLATFORMS = ["sensor", "binary_sensor", "button", "geo_location"]

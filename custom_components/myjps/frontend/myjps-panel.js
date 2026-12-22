@@ -1,13 +1,14 @@
 /**
- * Built-in MyJPS Sidebar Panel for Home Assistant (v2.5.0)
+ * Built-in MyJPS Sidebar Panel for Home Assistant (v2.6.0)
  *
  * Automatically discovers every MyJPS account from `hass.states` and renders
  * a responsive dashboard grid of <myjps-card> components with the official
  * JPS default theme plus curated color schemes in a hover-friendly `>` menu.
  */
 
-import "./myjps-card.js?v=2.5.0";
-import "./myjps-combined-card.js?v=2.5.0";
+import "./myjps-card.js?v=2.6.0";
+import "./myjps-combined-card.js?v=2.6.0";
+import "./myjps-outage-map.js?v=2.6.0";
 
 const THEME_GROUPS = [
   {
@@ -234,6 +235,14 @@ class MyJPSPanel extends HTMLElement {
     });
     const activeLabel = this.shadowRoot.getElementById("activeThemeLabel");
     if (activeLabel) activeLabel.textContent = t.label;
+    const outageMap = this.shadowRoot.getElementById("outageMap");
+    if (outageMap) {
+      const bgHex = String(t.bg || "").replace("#", "");
+      if (bgHex.length === 6) {
+        const lum = (parseInt(bgHex.slice(0, 2), 16) * 299 + parseInt(bgHex.slice(2, 4), 16) * 587 + parseInt(bgHex.slice(4, 6), 16) * 114) / 1000;
+        outageMap.isDark = lum < 128;
+      }
+    }
   }
 
   set hass(hass) {
@@ -564,7 +573,7 @@ class MyJPSPanel extends HTMLElement {
           <button class="menu-btn" id="btnMenu" aria-label="Open menu" title="Toggle sidebar">
             ${this._icon("menu", 20)}
           </button>
-          <img class="brand-logo" src="/myjps_static/icon.png?v=2.5.0" alt="MyJPS" />
+          <img class="brand-logo" src="/myjps_static/icon.png?v=2.6.0" alt="MyJPS" />
           <div>
             <h1>MyJPS Energy Dashboard</h1>
             <div class="sub">Auto-discovered accounts, live usage, billing &amp; meter checks</div>
@@ -585,6 +594,7 @@ class MyJPSPanel extends HTMLElement {
       <div class="wrap">
         <myjps-combined-card id="combinedCard" hidden></myjps-combined-card>
         <div class="grid" id="grid"></div>
+        <myjps-outage-map id="outageMap" hidden></myjps-outage-map>
       </div>
       <footer class="panel-footer">
         Made by <strong>D. Poyser</strong> &middot; <a href="https://poyser.me" target="_blank" rel="noopener">poyser.me</a>
@@ -928,6 +938,15 @@ class MyJPSPanel extends HTMLElement {
         grid.appendChild(card);
       }
       card.hass = this._hass;
+    }
+
+    const outageMap = this.shadowRoot.getElementById("outageMap");
+    if (outageMap) {
+      const hasOutageSensor = Boolean(this._hass?.states?.["sensor.jps_grid_outages_active_outages"]);
+      outageMap.hidden = !hasOutageSensor;
+      if (hasOutageSensor) {
+        outageMap.hass = this._hass;
+      }
     }
   }
 
