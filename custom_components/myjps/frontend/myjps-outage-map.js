@@ -1,12 +1,14 @@
 /**
- * MyJPS Live Islandwide Outage Map Card (v2.6.0)
+ * MyJPS Live Islandwide Outage Map Card (v2.6.1)
  *
- * Plots active JPS outages from `sensor.jps_grid_outages_active_outages`
- * (free OpenStreetMap tiles via Leaflet — zero API key required).
+ * Plots active JPS outages from the integration's active outages sensor
+ * (free Esri ArcGIS tiles via Leaflet — zero API key required).
  */
 
 const LEAFLET_JS = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
 const LEAFLET_CSS = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+const LIGHT_TILES = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}";
+const DARK_TILES = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}";
 
 function loadLeaflet() {
   if (window.L) return Promise.resolve(window.L);
@@ -28,6 +30,7 @@ class MyJPSOutageMap extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this._hass = null;
     this._map = null;
+    this._tileLayer = null;
     this._layerGroup = null;
     this._markers = {};
     this._lastSig = "";
@@ -51,14 +54,33 @@ class MyJPSOutageMap extends HTMLElement {
     const next = Boolean(val);
     if (this._isDark !== next) {
       this._isDark = next;
-      const mapEl = this.shadowRoot?.getElementById("map");
-      if (mapEl) mapEl.classList.toggle("dark-tiles", next);
+      if (this._tileLayer && window.L) {
+        this._tileLayer.setUrl(next ? DARK_TILES : LIGHT_TILES);
+      }
     }
+  }
+
+  _findOutageEntity(hass) {
+    const states = hass?.states || {};
+    if (states["sensor.jps_grid_outages_active_outages"]) {
+      return states["sensor.jps_grid_outages_active_outages"];
+    }
+    for (const [eid, ent] of Object.entries(states)) {
+      if (eid.startsWith("sensor.") && eid.includes("active_outages") && Array.isArray(ent?.attributes?.outages)) {
+        return ent;
+      }
+    }
+    for (const [eid, ent] of Object.entries(states)) {
+      if (eid.startsWith("sensor.") && eid.includes("outage") && Array.isArray(ent?.attributes?.outages)) {
+        return ent;
+      }
+    }
+    return null;
   }
 
   set hass(hass) {
     this._hass = hass;
-    const outageEnt = hass?.states?.["sensor.jps_grid_outages_active_outages"];
+    const outageEnt = this._findOutageEntity(hass);
     const outages = outageEnt?.attributes?.outages || [];
     const sig = outages
       .map((o) => `${o.outage_number}|${o.total_customers_affected}|${o.outage_status}|${o.estimated_restoration_date}`)
@@ -136,7 +158,6 @@ class MyJPSOutageMap extends HTMLElement {
         .it-meta strong { color: var(--primary-text-color); }
 
         #map { width: 100%; height: 460px; z-index: 1; background: rgba(148,163,184,0.12); }
-        #map.dark-tiles .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.92); }
         .pin {
           display: flex; align-items: center; justify-content: center;
           border-radius: 50%; color: #fff; font-weight: 800; font-size: 0.7rem;
@@ -166,7 +187,7 @@ class MyJPSOutageMap extends HTMLElement {
           <div class="sidebar" id="outageList">
             <div class="empty">Loading outage feed…</div>
           </div>
-          <div id="map" class="${this._isDark ? "dark-tiles" : ""}"></div>
+          <div id="map"></div>
         </div>
       </div>
     `;
@@ -178,13 +199,13 @@ class MyJPSOutageMap extends HTMLElement {
       const mapEl = this.shadowRoot?.getElementById("map");
       if (!mapEl || this._map) return;
       this._map = L.map(mapEl, { zoomControl: true }).setView([18.12, -77.28], 9);
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "&copy; OpenStreetMap contributors",
+      this._tileLayer = L.tileLayer(this._isDark ? DARK_TILES : LIGHT_TILES, {
+        attribution: "Tiles &copy; Esri",
         maxZoom: 19,
       }).addTo(this._map);
       this._layerGroup = L.layerGroup().addTo(this._map);
       this._leafletReady = true;
-      const outages = this._hass?.states?.["sensor.jps_grid_outages_active_outages"]?.attributes?.outages || [];
+      const outages = this._findOutageEntity(this._hass)?.attributes?.outages || [];
       this._updateOutages(outages);
       setTimeout(() => this._map?.invalidateSize(), 200);
     } catch (_err) {
@@ -295,3 +316,4 @@ class MyJPSOutageMap extends HTMLElement {
 if (!customElements.get("myjps-outage-map")) {
   customElements.define("myjps-outage-map", MyJPSOutageMap);
 }
+

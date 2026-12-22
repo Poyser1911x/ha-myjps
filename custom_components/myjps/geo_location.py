@@ -154,3 +154,4 @@ class MyJPSOutageEvent(GeolocationEvent):
         self._apply(item, coords)
         if self.entity_id:
             self.async_write_ha_state()
+
