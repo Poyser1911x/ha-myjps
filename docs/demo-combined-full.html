@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MyJPS Full Combined Dashboard — Demo Preview</title>
+  <style>
+    :root {
+      --primary-background-color: #f2f6fb;
+      --app-header-background-color: #ffffff;
+      --card-background-color: #ffffff;
+      --ha-card-background: #ffffff;
+      --primary-text-color: #1b2845;
+      --secondary-text-color: #5a6d85;
+      --divider-color: rgba(27, 40, 69, 0.12);
+      --mj-accent-1: #ffd100;
+      --mj-accent-2: #00aeef;
+      --mj-ok: #00a896;
+      --mj-ok-bg: rgba(0, 174, 239, 0.12);
+      --mj-ok-bd: rgba(0, 174, 239, 0.32);
+      --mj-btn-bg: rgba(0, 174, 239, 0.1);
+      --mj-btn-bd: rgba(0, 174, 239, 0.28);
+      --paper-font-body1_-_font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse 80% 45% at 15% 0%, rgba(0, 174, 239, 0.1), transparent 65%),
+        radial-gradient(ellipse 70% 40% at 88% 0%, rgba(255, 209, 0, 0.12), transparent 65%),
+        var(--primary-background-color);
+      color: var(--primary-text-color);
+      font-family: var(--paper-font-body1_-_font-family);
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 36px;
+      background: rgba(255, 255, 255, 0.9);
+      border-bottom: 1px solid var(--divider-color);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand img { width: 38px; height: 38px; border-radius: 10px; box-shadow: 0 4px 12px rgba(27,40,69,0.16); }
+    .brand h1 { margin: 0; font-size: 1.28rem; letter-spacing: -0.02em; }
+    .brand .sub { font-size: 0.82rem; color: var(--secondary-text-color); }
+    .chips { display: flex; gap: 10px; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 7px 14px; border-radius: 999px;
+      background: rgba(27, 40, 69, 0.05);
+      border: 1px solid var(--divider-color);
+      font-size: 0.8rem; font-weight: 600;
+    }
+    .chip.ok { background: rgba(0, 174, 239, 0.12); border-color: rgba(0, 174, 239, 0.3); }
+    .chip.warn { background: rgba(255, 176, 32, 0.14); border-color: rgba(255, 176, 32, 0.38); color: #b45309; }
+
+    .wrap {
+      max-width: 1520px;
+      margin: 0 auto;
+      padding: 24px 36px 28px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px;
+    }
+    .footer {
+      text-align: center;
+      padding: 18px 0 6px;
+      font-size: 0.78rem;
+      color: var(--secondary-text-color);
+    }
+    .footer a { color: #00aeef; text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <img src="../custom_components/myjps/brand/icon.png" alt="MyJPS" />
+      <div>
+        <h1>MyJPS Energy Dashboard</h1>
+        <div class="sub">Auto-discovered accounts, live usage, billing, meter checks &amp; combined solar savings</div>
+      </div>
+    </div>
+    <div class="chips">
+      <span class="chip ok">Grid Outages: <strong>0</strong> (0 affected)</span>
+      <span class="chip warn">Unread Alerts: <strong>2</strong></span>
+      <span class="chip">Refresh</span>
+      <span class="chip">Light</span>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <myjps-combined-card id="comb"></myjps-combined-card>
+    <div class="grid">
+      <myjps-card id="card1"></myjps-card>
+      <myjps-card id="card2"></myjps-card>
+    </div>
+    <div class="footer">Made by <strong>D. Poyser</strong> &middot; <a href="https://poyser.me">poyser.me</a></div>
+  </div>
+
+  <script type="module">
+    import "../custom_components/myjps/frontend/myjps-card.js";
+    import "../custom_components/myjps/frontend/myjps-combined-card.js";
+
+    const today = new Date();
+    const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const todayIso = isoDate(today);
+    const due1 = new Date(today.getTime() + 6 * 86400000);
+    const due2 = new Date(today.getTime() + 9 * 86400000);
+
+    const makeHourly = (vals) => vals.map((v, h) => ({ readDate: `${todayIso}T${String(h).padStart(2, "0")}:00:00`, usageValue: v }));
+    const makeDaily = (vals) => vals.map((v, i) => {
+      const d = new Date(today.getTime() - (vals.length - 1 - i) * 86400000);
+      return { readDate: `${isoDate(d)}T00:00:00`, usageValue: v };
+    });
+    const makeBills = (count) => Array.from({ length: count }, (_, i) => ({
+      billDate: isoDate(new Date(today.getFullYear(), today.getMonth() - i, 10)),
+      billPdfURL: "#demo-pdf",
+      billImageUrl: "#demo-image",
+    }));
+
+    const hourlyMain = [0.18,0.16,0.21,0.42,0.78,1.12,0.94,0.48,0.12,0.05,0.04,0.03,0.02,0.03,0.05,0.18,0.52,0.74,0,0,0,0,0,0];
+    const hourlyGuest = [0.09,0.08,0.51,0.78,0.42,0.29,0.24,0.18,0.08,0.02,0.01,0.02,0.01,0.02,0.03,0.12,0.24,0.38,0,0,0,0,0,0];
+    const dailyMain = [12.4,14.1,11.8,15.6,13.9,12.2,16.4,14.8,13.1,12.9,8.5];
+    const dailyGuest = [5.1,6.2,4.9,5.8,6.4,5.3,4.7,6.0,5.5,5.2,4.1];
+    const solarDaily = [39.2,42.8,36.5,44.1,41.3,38.7,45.2,40.9,34.6,31.8,38.5];
+
+    const makeAcctStates = (p, acctNum, meterNum, title, cfg) => ({
+      [`sensor.${p}_service_status`]: { entity_id: `sensor.${p}_service_status`, state: "Connected", attributes: { friendly_name: `${title} Service Status`, account_number: acctNum, meter_number: meterNum } },
+      [`sensor.${p}_meter_status`]: { entity_id: `sensor.${p}_meter_status`, state: cfg.meterStatus, attributes: { account_number: acctNum, meter_number: meterNum, status_history: cfg.checks } },
+      [`sensor.${p}_balance_outstanding`]: { entity_id: `sensor.${p}_balance_outstanding`, state: String(cfg.balance), attributes: { current_charges: cfg.balance, billed_usage_kwh: cfg.lastBilledKwh } },
+      [`sensor.${p}_bill_due_date`]: { entity_id: `sensor.${p}_bill_due_date`, state: cfg.dueDate, attributes: {} },
+      [`sensor.${p}_current_period_usage`]: { entity_id: `sensor.${p}_current_period_usage`, state: String(cfg.cycleKwh), attributes: {} },
+      [`sensor.${p}_current_period_charges`]: { entity_id: `sensor.${p}_current_period_charges`, state: String(cfg.cycleCharges), attributes: {} },
+      [`sensor.${p}_current_bill`]: { entity_id: `sensor.${p}_current_bill`, state: String(cfg.balance), attributes: {} },
+      [`sensor.${p}_projected_bill`]: { entity_id: `sensor.${p}_projected_bill`, state: String(cfg.projected), attributes: {} },
+      [`sensor.${p}_monthly_budget`]: { entity_id: `sensor.${p}_monthly_budget`, state: String(cfg.budget), attributes: {} },
+      [`sensor.${p}_last_billed_usage`]: { entity_id: `sensor.${p}_last_billed_usage`, state: String(cfg.lastBilledKwh), attributes: { monthly_history: [] } },
+      [`sensor.${p}_latest_hourly_usage`]: { entity_id: `sensor.${p}_latest_hourly_usage`, state: String(cfg.hourly[5]), attributes: { hourly_history: makeHourly(cfg.hourly) } },
+      [`sensor.${p}_daily_usage`]: { entity_id: `sensor.${p}_daily_usage`, state: String(cfg.hourly.reduce((a, b) => a + b, 0).toFixed(2)), attributes: { daily_history: makeDaily(cfg.daily) } },
+      [`sensor.${p}_latest_bill_pdf`]: { entity_id: `sensor.${p}_latest_bill_pdf`, state: "#demo-pdf", attributes: { bills: makeBills(12) } },
+      [`binary_sensor.${p}_in_outage`]: { entity_id: `binary_sensor.${p}_in_outage`, state: "off", attributes: {} },
+      [`button.${p}_check_meter_status`]: { entity_id: `button.${p}_check_meter_status`, state: "unknown", attributes: {} },
+    });
+
+    const states = {
+      ...makeAcctStates("jps_account_100001_200001", "100001-200001", "4100123", "Main Residence", {
+        meterStatus: "Available", balance: 28450.0, dueDate: isoDate(due1), cycleKwh: 198.4, cycleCharges: 13491.2, projected: 27850.0, budget: 30000, lastBilledKwh: 412.5,
+        hourly: hourlyMain, daily: dailyMain,
+        checks: [
+          { request_date: `${todayIso}T09:15:00`, meter_number: "4100123", status: "Available", duration: "2s" },
+          { request_date: `${todayIso}T06:00:00`, meter_number: "4100123", status: "Available", duration: "1s" },
+          { request_date: `${todayIso}T03:00:00`, meter_number: "4100123", status: "Available", duration: "3s" },
+          { request_date: `${todayIso}T00:10:00`, meter_number: "4100123", status: "Available", duration: "2s" },
+        ],
+      }),
+      ...makeAcctStates("jps_account_100002_200002", "100002-200002", "4100456", "Guest Cottage", {
+        meterStatus: "Unreachable", balance: 11820.5, dueDate: isoDate(due2), cycleKwh: 82.5, cycleCharges: 5610.0, projected: 11220.0, budget: 12000, lastBilledKwh: 173.8,
+        hourly: hourlyGuest, daily: dailyGuest,
+        checks: [
+          { request_date: `${todayIso}T10:30:00`, meter_number: "4100456", status: "Unreachable", duration: "10m 12s" },
+          { request_date: `${todayIso}T07:15:00`, meter_number: "4100456", status: "Available", duration: "2s" },
+          { request_date: `${todayIso}T04:00:00`, meter_number: "4100456", status: "Available", duration: "1s" },
+        ],
+      }),
+      "sensor.demo_solar_energy": { state: "38.5", attributes: { unit_of_measurement: "kWh" } },
+      "sensor.demo_solar_batt": { state: "58", attributes: { unit_of_measurement: "%" } },
+      "sensor.demo_solar_load": { state: "1640", attributes: { unit_of_measurement: "W" } },
+    };
+
+    const backfillDaily = {};
+    dailyMain.forEach((_, i) => {
+      backfillDaily[isoDate(new Date(today.getTime() - (dailyMain.length - 1 - i) * 86400000))] = solarDaily[i];
+    });
+
+    const usageByAcct = {
+      "100001-200001": { Hourly: makeHourly(hourlyMain), Daily: makeDaily(dailyMain) },
+      "100002-200002": { Hourly: makeHourly(hourlyGuest), Daily: makeDaily(dailyGuest) },
+    };
+
+    const hass = {
+      states,
+      callService: async () => {},
+      callWS: async (msg) => {
+        if (msg?.type === "call_service" && msg?.service === "get_solar_backfill") {
+          return { response: { daily: backfillDaily, monthly: {} } };
+        }
+        if (msg?.type === "recorder/statistics_during_period") {
+          const eid = msg.statistic_ids?.[0];
+          return { [eid]: solarDaily.map((v, i) => ({ start: new Date(today.getTime() - (solarDaily.length - 1 - i) * 86400000).getTime(), change: v })) };
+        }
+        const acct = msg?.service_data?.account_number || "100001-200001";
+        const iv = msg?.service_data?.interval_type || "Daily";
+        return { response: { usage: usageByAcct[acct]?.[iv] || [] } };
+      },
+    };
+
+    const comb = document.getElementById("comb");
+    comb.solarConfig = { show_combined_card: true, solar_energy_entity: "sensor.demo_solar_energy", solar_battery_entity: "sensor.demo_solar_batt", solar_load_entity: "sensor.demo_solar_load" };
+    comb.accounts = [
+      { prefix: "sensor.jps_account_100001_200001", accountNumber: "100001-200001", title: "Main Residence" },
+      { prefix: "sensor.jps_account_100002_200002", accountNumber: "100002-200002", title: "Guest Cottage" },
+    ];
+    comb.hass = hass;
+
+    const c1 = document.getElementById("card1");
+    c1.setConfig({ title: "Main Residence", account_prefix: "sensor.jps_account_100001_200001", account_number: "100001-200001", show_bills: true });
+    c1.hass = hass;
+
+    const c2 = document.getElementById("card2");
+    c2.setConfig({ title: "Guest Cottage", account_prefix: "sensor.jps_account_100002_200002", account_number: "100002-200002", show_bills: true });
+    c2.hass = hass;
+
+    if (new URLSearchParams(window.location.search).has("static")) {
+      const noAnim = document.createElement("style");
+      noAnim.textContent = "*, *::before, *::after { animation: none !important; transition: none !important; }";
+      setTimeout(() => {
+        [comb, c1, c2].forEach((el) => el.shadowRoot?.appendChild(noAnim.cloneNode(true)));
+        const col = comb.shadowRoot?.querySelectorAll(".bar-col")?.[6];
+        if (col) col.dispatchEvent(new MouseEvent("mouseenter"));
+      }, 280);
+    }
+  </script>
+</body>
+
+</html>

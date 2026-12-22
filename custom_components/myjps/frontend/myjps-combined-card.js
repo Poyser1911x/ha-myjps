@@ -1,5 +1,5 @@
 /**
- * MyJPS Combined Property Energy Card (v2.4.6)
+ * MyJPS Combined Property Energy Card (v2.4.8)
  *
  * Stacks all discovered JPS accounts + an optional whole-property Solar
  * energy sensor (from Home Assistant Long-Term Statistics — zero extra
@@ -355,9 +355,45 @@ class MyJPSCombinedCard extends HTMLElement {
     const entityId = this._solarConfig?.solar_energy_entity;
     const backfill = await this._loadBackfill();
     const map = {};
+
+    // For Hourly, read HA hourly Long-Term Statistics directly.
+    if (this._interval === "Hourly") {
+      if (entityId && this._hass?.callWS) {
+        const startDt = new Date(`${startIso}T00:00:00`);
+        const endDt = new Date(`${endIso}T23:59:59`);
+        try {
+          const res = await this._hass.callWS({
+            type: "recorder/statistics_during_period",
+            start_time: startDt.toISOString(),
+            end_time: endDt.toISOString(),
+            statistic_ids: [entityId],
+            period: "hour",
+            types: ["change"],
+          });
+          for (const r of res?.[entityId] || []) {
+            const ch = Number(r.change);
+            if (!Number.isFinite(ch) || ch <= 0) continue;
+            const dt = new Date(r.start);
+            const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}T${String(dt.getHours()).padStart(2, "0")}`;
+            map[key] = (map[key] || 0) + ch;
+          }
+        } catch (_err) {
+          // Ignore unavailable stats.
+        }
+      }
+      return map;
+    }
+
+    // For Daily, Weekly, and Monthly, unify ONE daily map:
+    // backfill.daily (past days) overlaid with HA live daily stats (always freshest,
+    // including today!). This guarantees Weekly and Monthly totals ALWAYS agree.
+    const unifiedDaily = {};
+    for (const [iso, val] of Object.entries(backfill.daily || {})) {
+      const n = Number(val);
+      if (Number.isFinite(n) && n > 0) unifiedDaily[iso] = n;
+    }
+
     if (entityId && this._hass?.callWS) {
-      const period =
-        this._interval === "Hourly" ? "hour" : this._interval === "Monthly" ? "month" : "day";
       const startDt = new Date(`${startIso}T00:00:00`);
       const endDt = new Date(`${endIso}T23:59:59`);
       if (this._interval === "Weekly") {
@@ -369,70 +405,46 @@ class MyJPSCombinedCard extends HTMLElement {
           start_time: startDt.toISOString(),
           end_time: endDt.toISOString(),
           statistic_ids: [entityId],
-          period,
+          period: "day",
           types: ["change"],
         });
-        const rows = res?.[entityId] || [];
-        for (const r of rows) {
+        for (const r of res?.[entityId] || []) {
           const ch = Number(r.change);
           if (!Number.isFinite(ch) || ch <= 0) continue;
           const dt = new Date(r.start);
-          const y = dt.getFullYear();
-          const mo = String(dt.getMonth() + 1).padStart(2, "0");
-          const da = String(dt.getDate()).padStart(2, "0");
-          const hr = String(dt.getHours()).padStart(2, "0");
-          let key;
-          if (this._interval === "Hourly") key = `${y}-${mo}-${da}T${hr}`;
-          else if (this._interval === "Daily") key = `${y}-${mo}-${da}`;
-          else if (this._interval === "Weekly") key = this._mondayIso(`${y}-${mo}-${da}`);
-          else key = `${y}-${mo}`;
-          map[key] = (map[key] || 0) + ch;
+          const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+          // Keep the larger/fresher value so a partial first HA day doesn't overwrite a full backfilled day.
+          if (!(unifiedDaily[iso] > 0) || ch >= unifiedDaily[iso]) {
+            unifiedDaily[iso] = ch;
+          }
         }
       } catch (_err) {
-        // Fall through to backfill data below.
+        // Fall through to backfill data.
       }
     }
 
-    // Merge one-time Deye Cloud backfill strictly for missing/zero dates & months.
     if (this._interval === "Daily") {
-      for (const [iso, val] of Object.entries(backfill.daily || {})) {
-        const n = Number(val);
-        if (Number.isFinite(n) && n > 0 && !(map[iso] > 0)) {
-          map[iso] = n;
-        }
-      }
-    } else if (this._interval === "Weekly") {
-      const bfWeekly = {};
-      for (const [iso, val] of Object.entries(backfill.daily || {})) {
-        const n = Number(val);
-        if (!Number.isFinite(n) || n <= 0) continue;
+      return unifiedDaily;
+    }
+
+    if (this._interval === "Weekly") {
+      for (const [iso, val] of Object.entries(unifiedDaily)) {
         const wk = this._mondayIso(iso);
-        bfWeekly[wk] = (bfWeekly[wk] || 0) + n;
+        map[wk] = (map[wk] || 0) + val;
       }
-      for (const [wk, val] of Object.entries(bfWeekly)) {
-        if (!(map[wk] > 0) || val > map[wk]) {
-          map[wk] = val;
-        }
-      }
-    } else if (this._interval === "Monthly") {
-      const bfMonthly = { ...(backfill.monthly || {}) };
-      const dailySumByMonth = {};
-      for (const [iso, val] of Object.entries(backfill.daily || {})) {
-        const n = Number(val);
-        if (!Number.isFinite(n) || n <= 0) continue;
-        const ym = iso.slice(0, 7);
-        dailySumByMonth[ym] = (dailySumByMonth[ym] || 0) + n;
-      }
-      for (const [ym, val] of Object.entries(dailySumByMonth)) {
-        if (!(Number(bfMonthly[ym]) > 0)) {
-          bfMonthly[ym] = val;
-        }
-      }
-      for (const [ym, val] of Object.entries(bfMonthly)) {
-        const n = Number(val);
-        if (Number.isFinite(n) && n > 0 && (!(map[ym] > 0) || n > map[ym])) {
-          map[ym] = n;
-        }
+      return map;
+    }
+
+    // Monthly: sum the unified daily map per YYYY-MM, falling back to backfill.monthly
+    // only for months that have no daily rows.
+    for (const [iso, val] of Object.entries(unifiedDaily)) {
+      const ym = iso.slice(0, 7);
+      map[ym] = (map[ym] || 0) + val;
+    }
+    for (const [ym, val] of Object.entries(backfill.monthly || {})) {
+      const n = Number(val);
+      if (Number.isFinite(n) && n > 0 && (!(map[ym] > 0) || n > map[ym])) {
+        map[ym] = n;
       }
     }
     return map;

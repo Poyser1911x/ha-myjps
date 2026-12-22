@@ -29,6 +29,8 @@ Optionally display a **Combined Property Energy** card at the top of the dashboa
 
 ### Solar Savings Demo Cards
 
+![Full Combined MyJPS & Solar Dashboard](docs/demo-combined-full.png)
+
 | Daily Savings (`Dec 10 – Dec 20`) | Weekly Savings (`Oct 25 – Dec 20`) | Monthly Savings (`Jan – Dec 2026`) |
 | :---: | :---: | :---: |
 | ![Combined Daily Solar Savings](docs/demo-combined-daily.png) | ![Combined Weekly Solar Savings](docs/demo-combined-weekly.png) | ![Combined Monthly Solar Savings](docs/demo-combined-monthly.png) |
