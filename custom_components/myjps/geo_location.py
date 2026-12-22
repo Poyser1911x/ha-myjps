@@ -121,13 +121,19 @@ class MyJPSOutageEvent(GeolocationEvent):
         parish = item.get("outage_parish") or ""
         outage_type = item.get("outage_type") or "Outage"
         customers = item.get("total_customers_affected")
-        self._attr_name = f"JPS Outage: {addr}" + (f" ({parish})" if parish else "")
+        self._outage_type = str(outage_type)
+        self._attr_name = f"{addr}" + (f" ({parish})" if parish else "")
         self._attr_latitude = lat
         self._attr_longitude = lon
         self._attr_icon = (
             "mdi:calendar-alert"
             if str(outage_type).lower() == "planned"
             else "mdi:transmission-tower-off"
+        )
+        self._attr_entity_picture = (
+            "/myjps_static/outage-planned.svg"
+            if str(outage_type).lower() == "planned"
+            else "/myjps_static/outage-unplanned.svg"
         )
         home_lat = self.hass.config.latitude
         home_lon = self.hass.config.longitude
