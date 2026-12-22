@@ -1,5 +1,5 @@
 /**
- * MyJPS Combined Property Energy Card (v2.4.9)
+ * MyJPS Combined Property Energy Card (v2.5.0)
  *
  * Stacks all discovered JPS accounts + an optional whole-property Solar
  * energy sensor (from Home Assistant Long-Term Statistics — zero extra
@@ -30,6 +30,11 @@ class MyJPSCombinedCard extends HTMLElement {
     this._backfill = null; // { daily: { "YYYY-MM-DD": kwh }, monthly: { "YYYY-MM": kwh } }
     this._backfillLoaded = false;
     this._ivMenuOpen = false;
+    this._exportMenuOpen = false;
+    this._rangeOpen = false;
+    this._customStart = "";
+    this._customEnd = "";
+    this._rangeNote = "";
     this._rolloverTimer = null;
     this._onVis = null;
   }
@@ -154,6 +159,25 @@ class MyJPSCombinedCard extends HTMLElement {
   }
 
   _shiftDate(delta) {
+    if (this._customStart && this._customEnd && (this._interval === "Daily" || this._interval === "Weekly")) {
+      const spanDays = Math.max(
+        1,
+        Math.round((new Date(`${this._customEnd}T12:00:00`) - new Date(`${this._customStart}T12:00:00`)) / 86400000)
+      );
+      const step = this._interval === "Weekly" ? delta * 7 : delta;
+      const s = new Date(`${this._customStart}T12:00:00`);
+      const e = new Date(`${this._customEnd}T12:00:00`);
+      s.setDate(s.getDate() + step);
+      e.setDate(e.getDate() + step);
+      if (spanDays >= 1) {
+        this._customStart = s.toISOString().slice(0, 10);
+        this._customEnd = e.toISOString().slice(0, 10);
+        this._date = this._customEnd;
+        this._lastFetchKey = "";
+        this._refreshData();
+        return;
+      }
+    }
     const d = new Date(`${this._date}T12:00:00`);
     if (this._interval === "Hourly" || this._interval === "Daily") d.setDate(d.getDate() + delta);
     else if (this._interval === "Weekly") d.setDate(d.getDate() + delta * 7);
@@ -164,6 +188,9 @@ class MyJPSCombinedCard extends HTMLElement {
   }
 
   _dateRange() {
+    if (this._customStart && this._customEnd && (this._interval === "Daily" || this._interval === "Weekly")) {
+      return [this._customStart, this._customEnd];
+    }
     const end = new Date(`${this._date}T12:00:00`);
     const start = new Date(end);
     if (this._interval === "Hourly") return [this._date, this._date];
@@ -212,11 +239,12 @@ class MyJPSCombinedCard extends HTMLElement {
       return out;
     }
     if (this._interval === "Weekly") {
-      const endMon = new Date(`${this._mondayIso(this._date)}T12:00:00`);
+      const startMon = new Date(`${this._mondayIso(startIso)}T12:00:00`);
+      const endMon = new Date(`${this._mondayIso(endIso)}T12:00:00`);
       const out = [];
-      for (let i = 7; i >= 0; i -= 1) {
-        const monDt = new Date(endMon);
-        monDt.setDate(endMon.getDate() - i * 7);
+      const cur = new Date(startMon);
+      while (cur <= endMon && out.length < 16) {
+        const monDt = new Date(cur);
         const sunDt = new Date(monDt);
         sunDt.setDate(monDt.getDate() + 6);
         const monIso = monDt.toISOString().slice(0, 10);
@@ -228,6 +256,7 @@ class MyJPSCombinedCard extends HTMLElement {
           label: `${mon} Wk ${wk}`,
           tip: `Week ${wk} · ${this._fmtDateShort(monIso)} – ${this._fmtDateShort(sunIso)}`,
         });
+        cur.setDate(cur.getDate() + 7);
       }
       return out;
     }
@@ -508,6 +537,116 @@ class MyJPSCombinedCard extends HTMLElement {
     this._render();
   }
 
+  _applyCustomRange(startIso, endIso) {
+    this._rangeNote = "";
+    if (!startIso) return;
+    if (this._interval === "Hourly" || this._interval === "Monthly") {
+      this._customStart = "";
+      this._customEnd = "";
+      this._date = endIso || startIso;
+      this._rangeOpen = false;
+      this._lastFetchKey = "";
+      this._refreshData();
+      return;
+    }
+    let sIso = startIso;
+    let eIso = endIso || startIso;
+    if (eIso < sIso) [sIso, eIso] = [eIso, sIso];
+    const s = new Date(`${sIso}T12:00:00`);
+    const e = new Date(`${eIso}T12:00:00`);
+    const diffDays = Math.round((e - s) / 86400000);
+    const maxDays = this._interval === "Weekly" ? 111 : 30;
+    if (diffDays > maxDays) {
+      const clamped = new Date(e);
+      clamped.setDate(e.getDate() - maxDays);
+      sIso = clamped.toISOString().slice(0, 10);
+      this._rangeNote = this._interval === "Weekly" ? "Max 16 weeks" : "Max 31 days";
+    }
+    this._customStart = sIso;
+    this._customEnd = eIso;
+    this._date = eIso;
+    this._rangeOpen = false;
+    this._lastFetchKey = "";
+    this._refreshData();
+  }
+
+  _exportData(format) {
+    if (!this._series) return;
+    const s = this._computeSummary();
+    const { buckets, perAccount, solar } = this._series;
+    const [startIso, endIso] = this._dateRange();
+    const acctHeaders = this._accounts.map((a) => `${a.title} (JPS kWh)`);
+    const headers = [
+      "Period",
+      ...acctHeaders,
+      "Solar Used (kWh)",
+      "Total Grid (kWh)",
+      "Total Energy (kWh)",
+      "Est. Grid Cost (JMD)",
+      "Est. Solar Saved (JMD)",
+    ];
+    const acctTotals = this._accounts.map(() => 0);
+    let totSolar = 0;
+    let totGrid = 0;
+    const rows = buckets.map((b, i) => {
+      let rowGrid = 0;
+      const acctVals = this._accounts.map((_, aIdx) => {
+        const v = Number(perAccount[aIdx]?.[i] || 0);
+        acctTotals[aIdx] += v;
+        rowGrid += v;
+        return v.toFixed(3);
+      });
+      const sol = Number(solar[i] || 0);
+      totSolar += sol;
+      totGrid += rowGrid;
+      const totAll = rowGrid + sol;
+      return [
+        b.tip || b.label,
+        ...acctVals,
+        sol.toFixed(3),
+        rowGrid.toFixed(3),
+        totAll.toFixed(3),
+        (rowGrid * s.blendedRate).toFixed(2),
+        (sol * s.blendedRate).toFixed(2),
+      ];
+    });
+    const totalRow = [
+      "TOTAL",
+      ...acctTotals.map((v) => v.toFixed(3)),
+      totSolar.toFixed(3),
+      totGrid.toFixed(3),
+      (totGrid + totSolar).toFixed(3),
+      (totGrid * s.blendedRate).toFixed(2),
+      (totSolar * s.blendedRate).toFixed(2),
+    ];
+
+    const fname = `myjps-energy-${this._interval.toLowerCase()}-${startIso}-to-${endIso}`;
+    let blob;
+    let ext;
+    if (format === "xls") {
+      const escXml = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const th = headers.map((h) => `<th style="background:#1b2845;color:#fff;font-weight:bold;padding:6px 10px;border:1px solid #cbd5e1;">${escXml(h)}</th>`).join("");
+      const trs = rows.map((r) => `<tr>${r.map((c, idx) => `<td style="padding:5px 10px;border:1px solid #e2e8f0;${idx > 0 ? "text-align:right;" : ""}">${escXml(c)}</td>`).join("")}</tr>`).join("");
+      const tfoot = `<tr>${totalRow.map((c, idx) => `<td style="background:#f1f5f9;font-weight:bold;padding:6px 10px;border:1px solid #cbd5e1;${idx > 0 ? "text-align:right;" : ""}">${escXml(c)}</td>`).join("")}</tr>`;
+      const html = `<html><head><meta charset="utf-8" /></head><body><table><thead><tr>${th}</tr></thead><tbody>${trs}</tbody><tfoot>${tfoot}</tfoot></table></body></html>`;
+      blob = new Blob([html], { type: "application/vnd.ms-excel;charset=utf-8;" });
+      ext = "xls";
+    } else {
+      const csvCell = (v) => `"${String(v).replace(/"/g, '""')}"`;
+      const csv = [headers, ...rows, totalRow].map((r) => r.map(csvCell).join(",")).join("\n");
+      blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      ext = "csv";
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${fname}.${ext}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
   _updateSummaryOnly() {
     const s = this._computeSummary();
     const glance = this.shadowRoot?.getElementById("solarGlance");
@@ -550,9 +689,9 @@ class MyJPSCombinedCard extends HTMLElement {
       this._interval === "Hourly"
         ? "Solar Savings (Day)"
         : this._interval === "Daily"
-        ? "Solar Savings (11 Days)"
+        ? `Solar Savings (${buckets.length} Days)`
         : this._interval === "Weekly"
-        ? "Solar Savings (8 Weeks)"
+        ? `Solar Savings (${buckets.length} Weeks)`
         : `Solar Savings (${this._date.slice(0, 4)})`;
 
     const w = 1000;
@@ -608,7 +747,12 @@ class MyJPSCombinedCard extends HTMLElement {
       })
       .join("");
 
-    const showIdx = this._interval === "Hourly" ? [0, 6, 12, 18, 23] : buckets.map((_, i) => i);
+    const showIdx =
+      this._interval === "Hourly"
+        ? [0, 6, 12, 18, 23]
+        : buckets.length > 14
+        ? buckets.map((_, i) => i).filter((i) => i === 0 || i === buckets.length - 1 || i % Math.ceil(buckets.length / 10) === 0)
+        : buckets.map((_, i) => i);
     const axisHtml = showIdx
       .map((i) => {
         const pct = (((i * (bw + gap) + bw / 2) / w) * 100).toFixed(2);
@@ -709,7 +853,45 @@ class MyJPSCombinedCard extends HTMLElement {
           font-size: 0.8rem; font-weight: 600;
           font-variant-numeric: tabular-nums;
         }
-        .date-lbl { padding: 0 8px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+        .date-lbl { padding: 0 8px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; background: transparent; border: none; color: inherit; font-family: inherit; font-size: inherit; font-weight: inherit; cursor: pointer; }
+        .date-lbl:hover { opacity: 0.8; }
+        .range-wrap, .export-wrap { position: relative; }
+        .range-pop {
+          position: absolute; right: 0; top: calc(100% + 8px); z-index: 45;
+          width: 274px; padding: 14px;
+          background: var(--card-background-color, #ffffff);
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.26));
+          border-radius: 14px;
+          box-shadow: 0 18px 40px rgba(0, 0, 0, 0.24);
+        }
+        .range-pop[hidden] { display: none; }
+        .rp-title { font-size: 0.78rem; font-weight: 700; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+        .rp-limit { font-size: 0.68rem; font-weight: 600; color: var(--secondary-text-color); }
+        .rp-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+        .rp-chip {
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.25));
+          background: rgba(148,163,184,0.08);
+          color: var(--primary-text-color);
+          border-radius: 999px; padding: 4px 10px;
+          font-size: 0.72rem; font-weight: 600; cursor: pointer; font-family: inherit;
+        }
+        .rp-chip:hover { background: rgba(148,163,184,0.18); }
+        .rp-row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+        .rp-row label { font-size: 0.7rem; font-weight: 700; color: var(--secondary-text-color); text-transform: uppercase; letter-spacing: 0.04em; }
+        .rp-row input[type="date"] {
+          width: 100%; padding: 6px 9px; border-radius: 8px;
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.28));
+          background: rgba(148,163,184,0.06); color: var(--primary-text-color);
+          font-family: inherit; font-size: 0.8rem;
+        }
+        .rp-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+        .rp-btn {
+          padding: 6px 12px; border-radius: 8px; font-size: 0.76rem; font-weight: 700;
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.28));
+          background: rgba(148,163,184,0.1); color: var(--primary-text-color);
+          cursor: pointer; font-family: inherit;
+        }
+        .rp-btn.primary { background: var(--mj-accent-2, #00aeef); color: #fff; border-color: transparent; }
         .nav-btn {
           width: 26px; height: 26px; border-radius: 50%; border: none;
           background: transparent; color: var(--primary-text-color);
@@ -810,10 +992,47 @@ class MyJPSCombinedCard extends HTMLElement {
                   .join("")}
               </div>
             </div>
-            <div class="date-pill">
-              <button class="nav-btn" id="btnPrev" title="Previous ${stepUnit}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
-              <span class="date-lbl">${this._dateLabel()}<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.7"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span>
-              <button class="nav-btn" id="btnNext" title="Next ${stepUnit}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
+            <div class="range-wrap">
+              <div class="date-pill">
+                <button class="nav-btn" id="btnPrev" title="Previous ${stepUnit}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+                <button class="date-lbl" id="dateTrigger" type="button" title="Select custom date range">${this._dateLabel()}<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.7"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></button>
+                <button class="nav-btn" id="btnNext" title="Next ${stepUnit}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
+              </div>
+              <div class="range-pop" id="rangePop" ${this._rangeOpen ? "" : "hidden"}>
+                <div class="rp-title">
+                  <span>Select Range</span>
+                  <span class="rp-limit">${this._interval === "Weekly" ? "Max 16 wks" : this._interval === "Daily" ? "Max 31 days" : this._interval === "Hourly" ? "Single day" : "Full year"}</span>
+                </div>
+                ${this._interval === "Daily" || this._interval === "Weekly" ? `
+                <div class="rp-presets">
+                  ${this._interval === "Daily"
+                    ? `<button class="rp-chip" data-days="6" type="button">Last 7d</button><button class="rp-chip" data-days="13" type="button">Last 14d</button><button class="rp-chip" data-days="30" type="button">Last 31d</button><button class="rp-chip" data-preset="month" type="button">This Month</button>`
+                    : `<button class="rp-chip" data-days="27" type="button">Last 4w</button><button class="rp-chip" data-days="55" type="button">Last 8w</button><button class="rp-chip" data-days="83" type="button">Last 12w</button><button class="rp-chip" data-days="111" type="button">Last 16w</button>`}
+                </div>` : ""}
+                <div class="rp-row">
+                  <label for="rpStart">${this._interval === "Hourly" || this._interval === "Monthly" ? "Date" : "Start date"}</label>
+                  <input type="date" id="rpStart" value="${this._dateRange()[0]}" />
+                </div>
+                ${this._interval === "Daily" || this._interval === "Weekly" ? `
+                <div class="rp-row">
+                  <label for="rpEnd">End date</label>
+                  <input type="date" id="rpEnd" value="${this._dateRange()[1]}" />
+                </div>` : ""}
+                <div class="rp-actions">
+                  <button class="rp-btn" id="rpReset" type="button">Reset</button>
+                  <button class="rp-btn primary" id="rpApply" type="button">Apply</button>
+                </div>
+              </div>
+            </div>
+            <div class="export-wrap">
+              <button class="iv-trigger" id="exportTrigger" type="button" title="Export visible readings">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                <span>Export</span>
+              </button>
+              <div class="iv-menu" id="exportMenu" ${this._exportMenuOpen ? "" : "hidden"}>
+                <button class="iv-opt" data-fmt="csv" type="button"><span>CSV (.csv)</span></button>
+                <button class="iv-opt" data-fmt="xls" type="button"><span>Excel (.xls)</span></button>
+              </div>
             </div>
           </div>
         </div>
@@ -849,18 +1068,93 @@ class MyJPSCombinedCard extends HTMLElement {
           ivMenu.hidden = true;
           if (nextIv && nextIv !== this._interval) {
             this._interval = nextIv;
+            this._customStart = "";
+            this._customEnd = "";
+            this._rangeOpen = false;
             this._lastFetchKey = "";
             this._refreshData();
           }
         });
       });
-      this.shadowRoot.addEventListener("click", () => {
-        if (this._ivMenuOpen) {
-          this._ivMenuOpen = false;
-          ivMenu.hidden = true;
-        }
+    }
+    const dateTrigger = this.shadowRoot.getElementById("dateTrigger");
+    const rangePop = this.shadowRoot.getElementById("rangePop");
+    if (dateTrigger && rangePop) {
+      dateTrigger.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this._rangeOpen = !this._rangeOpen;
+        this._ivMenuOpen = false;
+        this._exportMenuOpen = false;
+        rangePop.hidden = !this._rangeOpen;
+        if (ivMenu) ivMenu.hidden = true;
+        const em = this.shadowRoot.getElementById("exportMenu");
+        if (em) em.hidden = true;
+      });
+      rangePop.addEventListener("click", (e) => e.stopPropagation());
+      rangePop.querySelectorAll(".rp-chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          const todayIso = this._todayIso();
+          if (chip.dataset.preset === "month") {
+            this._applyCustomRange(`${todayIso.slice(0, 7)}-01`, todayIso);
+            return;
+          }
+          const days = Number(chip.dataset.days || 10);
+          const s = new Date(`${todayIso}T12:00:00`);
+          s.setDate(s.getDate() - days);
+          this._applyCustomRange(s.toISOString().slice(0, 10), todayIso);
+        });
+      });
+      const rpApply = this.shadowRoot.getElementById("rpApply");
+      if (rpApply) {
+        rpApply.addEventListener("click", () => {
+          const sVal = this.shadowRoot.getElementById("rpStart")?.value;
+          const eVal = this.shadowRoot.getElementById("rpEnd")?.value;
+          this._applyCustomRange(sVal, eVal);
+        });
+      }
+      const rpReset = this.shadowRoot.getElementById("rpReset");
+      if (rpReset) {
+        rpReset.addEventListener("click", () => {
+          this._customStart = "";
+          this._customEnd = "";
+          this._date = this._todayIso();
+          this._rangeOpen = false;
+          this._lastFetchKey = "";
+          this._refreshData();
+        });
+      }
+    }
+    const exportTrigger = this.shadowRoot.getElementById("exportTrigger");
+    const exportMenu = this.shadowRoot.getElementById("exportMenu");
+    if (exportTrigger && exportMenu) {
+      exportTrigger.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this._exportMenuOpen = !this._exportMenuOpen;
+        this._ivMenuOpen = false;
+        this._rangeOpen = false;
+        exportMenu.hidden = !this._exportMenuOpen;
+        if (ivMenu) ivMenu.hidden = true;
+        if (rangePop) rangePop.hidden = true;
+      });
+      exportMenu.querySelectorAll(".iv-opt").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this._exportMenuOpen = false;
+          exportMenu.hidden = true;
+          this._exportData(btn.dataset.fmt);
+        });
       });
     }
+    this.shadowRoot.addEventListener("click", () => {
+      if (this._ivMenuOpen || this._exportMenuOpen || this._rangeOpen) {
+        this._ivMenuOpen = false;
+        this._exportMenuOpen = false;
+        this._rangeOpen = false;
+        if (ivMenu) ivMenu.hidden = true;
+        if (exportMenu) exportMenu.hidden = true;
+        if (rangePop) rangePop.hidden = true;
+      }
+    });
     const prev = this.shadowRoot.getElementById("btnPrev");
     const next = this.shadowRoot.getElementById("btnNext");
     if (prev) prev.addEventListener("click", () => this._shiftDate(-1));
