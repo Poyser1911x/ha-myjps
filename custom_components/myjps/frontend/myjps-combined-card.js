@@ -1,5 +1,5 @@
 /**
- * MyJPS Combined Property Energy Card (v2.5.0)
+ * MyJPS Combined Property Energy Card (v2.6.4)
  *
  * Stacks all discovered JPS accounts + an optional whole-property Solar
  * energy sensor (from Home Assistant Long-Term Statistics — zero extra
@@ -451,6 +451,16 @@ class MyJPSCombinedCard extends HTMLElement {
         }
       } catch (_err) {
         // Fall through to backfill data.
+      }
+    }
+
+    // Always keep today's bar live using the current sensor state so we don't
+    // have to wait for the top-of-the-hour recorder statistics flush (0 API cost).
+    const todayIso = this._todayIso();
+    if (entityId && this._hass?.states?.[entityId]) {
+      const liveToday = Number(this._hass.states[entityId].state);
+      if (Number.isFinite(liveToday) && liveToday > (unifiedDaily[todayIso] || 0)) {
+        unifiedDaily[todayIso] = liveToday;
       }
     }
 
