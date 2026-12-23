@@ -1,10 +1,10 @@
 /**
- * MyJPS Dashboard Card for Home Assistant (v2.6.3)
+ * MyJPS Dashboard Card for Home Assistant (v2.6.5)
  *
  * Self-contained Lovelace custom card (no build step required).
  * - Instant display for cached sensors, bills, monthly history & meter check timeline.
  * - Live on-demand fetch via `myjps.get_usage_history` (SupportsResponse.ONLY)
- *   when switching Hourly / Daily / Weekly / Monthly or changing dates.
+ *   when switching Hourly / Daily / Weekly / Monthly / Cycle or changing dates.
  */
 
 class MyJPSCard extends HTMLElement {
@@ -21,6 +21,9 @@ class MyJPSCard extends HTMLElement {
       ...config,
     };
     this._interval = "Hourly";
+    this._cycleGranularity = "Days";
+    this._cycleOffset = 0;
+    this._cycleRawItems = null;
     this._date = this._todayIso();
     this._lastTodayIso = this._date;
     this._rolloverTimer = null;
@@ -573,6 +576,53 @@ class MyJPSCard extends HTMLElement {
     return `${hr} ${ampm}`;
   }
 
+  _parseIsoDate(raw) {
+    if (!raw) return "";
+    const s = String(raw).trim();
+    const isoMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+    const mdyMatch = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (mdyMatch) {
+      return `${mdyMatch[3]}-${mdyMatch[1].padStart(2, "0")}-${mdyMatch[2].padStart(2, "0")}`;
+    }
+    const parsed = new Date(s);
+    if (Number.isNaN(parsed.getTime())) return "";
+    return parsed.toISOString().slice(0, 10);
+  }
+
+  _addMonthsClamped(iso, deltaMonths, targetDay) {
+    const y = Number(iso.slice(0, 4));
+    const m = Number(iso.slice(5, 7)) - 1;
+    const totalM = y * 12 + m + deltaMonths;
+    const ny = Math.floor(totalM / 12);
+    const nm = ((totalM % 12) + 12) % 12;
+    const lastDay = new Date(ny, nm + 1, 0).getDate();
+    const nd = Math.min(Math.max(1, targetDay), lastDay);
+    return `${ny}-${String(nm + 1).padStart(2, "0")}-${String(nd).padStart(2, "0")}`;
+  }
+
+  _getCycleRange(offset = this._cycleOffset) {
+    const curUsage = this._entity("current_period_usage");
+    const rawStart = this._parseIsoDate(curUsage?.attributes?.period_start_date);
+    const rawEnd = this._parseIsoDate(curUsage?.attributes?.period_end_date);
+    const isAuto = Boolean(rawStart);
+
+    const today = this._todayIso();
+    const baseStart = rawStart || `${today.slice(0, 7)}-01`;
+    const anchorDay = Number(baseStart.slice(8, 10)) || 1;
+
+    if (offset === 0 && rawStart && rawEnd && rawEnd >= rawStart) {
+      return { startIso: rawStart, endIso: rawEnd, isAuto, anchorDay };
+    }
+
+    const startIso = this._addMonthsClamped(baseStart, offset, anchorDay);
+    const nextStart = this._addMonthsClamped(baseStart, offset + 1, anchorDay);
+    const endDt = new Date(`${nextStart}T12:00:00`);
+    endDt.setDate(endDt.getDate() - 1);
+    const endIso = endDt.toISOString().slice(0, 10);
+    return { startIso, endIso, isAuto, anchorDay };
+  }
+
   _shiftDate(iso, interval, delta) {
     const d = new Date(`${iso}T12:00:00`);
     if (interval === "Hourly" || interval === "Daily") d.setDate(d.getDate() + delta);
@@ -595,13 +645,17 @@ class MyJPSCard extends HTMLElement {
       start.setDate(start.getDate() - 56);
       return [start.toISOString().slice(0, 10), dateIso];
     }
+    if (interval === "Cycle") {
+      const { startIso, endIso } = this._getCycleRange(this._cycleOffset);
+      return [startIso, endIso];
+    }
     const yr = dateIso.slice(0, 4);
     return [`${yr}-01-01`, `${yr}-12-31`];
   }
 
   _dateLabel() {
     if (this._interval === "Monthly") return `Jan – Dec ${this._date.slice(0, 4)}`;
-    if (this._interval === "Daily" || this._interval === "Weekly") {
+    if (this._interval === "Daily" || this._interval === "Weekly" || this._interval === "Cycle") {
       const [startIso, endIso] = this._dateRangeFor(this._interval, this._date);
       if (startIso.slice(0, 4) !== endIso.slice(0, 4)) {
         return `${this._fmtDateShort(startIso)}, ${startIso.slice(0, 4)} – ${this._fmtDateShort(endIso)}, ${endIso.slice(0, 4)}`;
@@ -622,14 +676,23 @@ class MyJPSCard extends HTMLElement {
     if (!accountNumber) return;
     this._lastFetchKey = "";
     this._liveSeries = null;
+    this._cycleRawItems = null;
     this._fetchLiveSeries(accountNumber);
   }
 
   async _fetchLiveSeries(accountNumber) {
     if (!accountNumber || !this._hass) return;
+    const isCycle = this._interval === "Cycle";
+    const apiInterval = isCycle ? "Daily" : this._interval;
     const [startDate, endDate] = this._dateRangeFor(this._interval, this._date);
     const key = `${accountNumber}|${this._interval}|${startDate}|${endDate}`;
-    if (key === this._lastFetchKey && this._liveSeries) return;
+    if (key === this._lastFetchKey && (this._liveSeries || (isCycle && this._cycleRawItems))) {
+      if (isCycle && this._cycleRawItems) {
+        this._liveSeries = this._normalizeSeries(this._cycleRawItems, "Cycle", this._date);
+        this._render();
+      }
+      return;
+    }
 
     this._lastFetchKey = key;
     this._loading = true;
@@ -643,17 +706,19 @@ class MyJPSCard extends HTMLElement {
         service: "get_usage_history",
         service_data: {
           account_number: accountNumber,
-          interval_type: this._interval,
+          interval_type: apiInterval,
           start_date: startDate,
           end_date: endDate,
         },
         return_response: true,
       });
       const usage = resp?.response?.usage || resp?.usage || [];
+      if (isCycle) this._cycleRawItems = usage;
       this._liveSeries = this._normalizeSeries(usage, this._interval, this._date);
     } catch (err) {
       this._error = "Could not load selected period";
       this._liveSeries = null;
+      if (isCycle) this._cycleRawItems = null;
     } finally {
       this._loading = false;
       this._render();
@@ -736,6 +801,43 @@ class MyJPSCard extends HTMLElement {
       }
       return out;
     }
+    if (interval === "Cycle") {
+      const { startIso, endIso } = this._getCycleRange(this._cycleOffset);
+      const byDate = {};
+      (items || []).forEach((i) => {
+        const d = (i.readDate || "").slice(0, 10);
+        if (d) byDate[d] = (byDate[d] || 0) + Number(i.usageValue || 0);
+      });
+      const days = [];
+      const cur = new Date(`${startIso}T12:00:00`);
+      const end = new Date(`${endIso}T12:00:00`);
+      while (cur <= end) {
+        const iso = cur.toISOString().slice(0, 10);
+        days.push({
+          iso,
+          label: this._fmtDate(iso),
+          short: this._fmtDateShort(iso),
+          val: byDate[iso] || 0,
+        });
+        cur.setDate(cur.getDate() + 1);
+      }
+      if (this._cycleGranularity === "Weeks") {
+        const weeks = [];
+        for (let i = 0; i < days.length; i += 7) {
+          const slice = days.slice(i, i + 7);
+          const wNum = Math.floor(i / 7) + 1;
+          const sIso = slice[0].iso;
+          const eIso = slice[slice.length - 1].iso;
+          weeks.push({
+            label: `Cycle Wk ${wNum} · ${this._fmtDateShort(sIso)} – ${this._fmtDateShort(eIso)}`,
+            short: `Wk ${wNum}`,
+            val: slice.reduce((acc, d) => acc + d.val, 0),
+          });
+        }
+        return weeks;
+      }
+      return days;
+    }
     const yr = String(dateIso).slice(0, 4);
     const byMonth = {};
     (items || []).forEach((i) => {
@@ -773,6 +875,10 @@ class MyJPSCard extends HTMLElement {
     }
     if (this._interval === "Weekly") {
       return [];
+    }
+    if (this._interval === "Cycle") {
+      const hist = dailyEntity?.attributes?.daily_history || [];
+      return this._normalizeSeries(hist, "Cycle", this._date);
     }
     const hist = hourlyEntity?.attributes?.hourly_history || [];
     return this._normalizeSeries(hist, "Hourly", this._date);
@@ -823,7 +929,7 @@ class MyJPSCard extends HTMLElement {
     const gap = series.length > 16 ? 3 : 6;
     const bw = Math.max(4, (w - gap * (series.length - 1)) / series.length);
     const gid = `myjpsGrad_${Math.random().toString(36).slice(2, 7)}`;
-    const chartAnimKey = `${this._interval}|${this._date}|${series.map((s) => s.val.toFixed(3)).join(",")}`;
+    const chartAnimKey = `${this._interval}|${this._cycleGranularity}|${this._cycleOffset}|${this._date}|${series.map((s) => s.val.toFixed(3)).join(",")}`;
     const shouldAnimateBars = chartAnimKey !== this._lastChartAnimKey;
     this._lastChartAnimKey = chartAnimKey;
 
@@ -899,13 +1005,20 @@ class MyJPSCard extends HTMLElement {
           ${
             this._interval === "Hourly"
               ? `<span>${series[0]?.short || ""}</span><span>${series[6]?.short || ""}</span><span>${series[12]?.short || ""}</span><span>${series[18]?.short || ""}</span><span>${series[23]?.short || ""}</span>`
-              : series
-                  .map((s, idx) => {
-                    const x = idx * (bw + gap);
-                    const pctX = (((x + bw / 2) / w) * 100).toFixed(2);
-                    return `<span class="ax-lbl" style="left:${pctX}%">${this._esc(s.short)}</span>`;
-                  })
-                  .join("")
+              : (() => {
+                  const maxLabels = 7;
+                  const showAll = series.length <= 14;
+                  const step = showAll ? 1 : Math.ceil((series.length - 1) / (maxLabels - 1));
+                  return series
+                    .map((s, idx) => {
+                      if (!showAll && idx !== series.length - 1 && idx % step !== 0) return "";
+                      if (!showAll && idx !== series.length - 1 && series.length - 1 - idx < Math.ceil(step * 0.55)) return "";
+                      const x = idx * (bw + gap);
+                      const pctX = (((x + bw / 2) / w) * 100).toFixed(2);
+                      return `<span class="ax-lbl" style="left:${pctX}%">${this._esc(s.short)}</span>`;
+                    })
+                    .join("");
+                })()
           }
         </div>
         ${
@@ -1435,6 +1548,42 @@ class MyJPSCard extends HTMLElement {
         .chart-axis { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--secondary-text-color); margin-top: 8px; font-variant-numeric: tabular-nums; }
         .chart-axis.all-labels { position: relative; display: block; height: 18px; margin-top: 8px; }
         .chart-axis.all-labels .ax-lbl { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; font-size: 0.65rem; letter-spacing: -0.01em; }
+        .cycle-toggle {
+          display: inline-flex; align-items: center;
+          padding: 2px; border-radius: 999px;
+          background: rgba(148,163,184,0.12);
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.22));
+        }
+        .cycle-tog-btn {
+          border: none; background: transparent; color: var(--secondary-text-color);
+          font-family: inherit; font-size: 0.72rem; font-weight: 600;
+          padding: 3px 9px; border-radius: 999px; cursor: pointer;
+          transition: background 0.14s ease, color 0.14s ease;
+        }
+        .cycle-tog-btn.active {
+          background: var(--card-background-color, #1e293b);
+          color: var(--primary-text-color);
+          box-shadow: 0 1px 3px rgba(0,0,0,0.14);
+        }
+        .cycle-compare {
+          display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+          gap: 8px 14px; margin-bottom: 10px; padding: 9px 12px;
+          border-radius: 12px;
+          background: rgba(148,163,184,0.08);
+          border: 1px solid var(--divider-color, rgba(148,163,184,0.18));
+          font-size: 0.76rem; font-variant-numeric: tabular-nums;
+        }
+        .cc-items { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: var(--secondary-text-color); }
+        .cc-items strong { color: var(--primary-text-color); font-weight: 700; }
+        .cc-diff {
+          display: inline-flex; align-items: center; gap: 4px;
+          padding: 2px 8px; border-radius: 999px;
+          font-size: 0.71rem; font-weight: 700;
+        }
+        .cc-diff.close { background: rgba(16,185,129,0.14); color: #059669; }
+        .cc-diff.gap { background: rgba(245,158,11,0.16); color: #d97706; }
+        .date-trigger.static { cursor: default; }
+        .date-trigger.static:hover { color: var(--primary-text-color); }
         .muted { font-size: 0.82rem; color: var(--secondary-text-color); }
 
         .health-strip {
@@ -1672,20 +1821,28 @@ class MyJPSCard extends HTMLElement {
           <span class="chart-title">${this._icon("barChart", 16)}Usage Profile</span>
           <div class="chart-controls">
             <select class="interval-select" id="intervalSel" aria-label="Interval">
-              ${["Hourly", "Daily", "Weekly", "Monthly"]
+              ${["Hourly", "Daily", "Weekly", "Monthly", "Cycle"]
         .map((opt) => `<option value="${opt}" ${this._interval === opt ? "selected" : ""}>${opt}</option>`)
         .join("")}
             </select>
+            ${
+              this._interval === "Cycle"
+                ? `<div class="cycle-toggle" role="group" aria-label="Cycle grouping">
+                    <button type="button" class="cycle-tog-btn ${this._cycleGranularity === "Days" ? "active" : ""}" data-cycle-gran="Days">Days</button>
+                    <button type="button" class="cycle-tog-btn ${this._cycleGranularity === "Weeks" ? "active" : ""}" data-cycle-gran="Weeks">Weeks</button>
+                  </div>`
+                : ""
+            }
             <div class="date-pill-wrap">
               <div class="date-pill">
-                <button class="nav-btn" id="btnPrev" title="Previous ${this._interval === "Monthly" ? "year" : this._interval === "Weekly" ? "week" : "day"}">${this._icon("chevLeft", 15)}</button>
-                <button class="date-trigger" id="dateTrigger" type="button" style="background:transparent;border:none;font-family:inherit;">
+                <button class="nav-btn" id="btnPrev" title="Previous ${this._interval === "Monthly" ? "year" : this._interval === "Weekly" ? "week" : this._interval === "Cycle" ? "billing cycle" : "day"}">${this._icon("chevLeft", 15)}</button>
+                <button class="date-trigger ${this._interval === "Cycle" ? "static" : ""}" id="dateTrigger" type="button" style="background:transparent;border:none;font-family:inherit;">
                   <span>${this._dateLabel()}</span>
-                  ${this._icon("calendar", 13)}
+                  ${this._interval === "Cycle" ? "" : this._icon("calendar", 13)}
                 </button>
-                <button class="nav-btn" id="btnNext" title="Next ${this._interval === "Monthly" ? "year" : this._interval === "Weekly" ? "week" : "day"}">${this._icon("chevRight", 15)}</button>
+                <button class="nav-btn" id="btnNext" title="Next ${this._interval === "Monthly" ? "year" : this._interval === "Weekly" ? "week" : this._interval === "Cycle" ? "billing cycle" : "day"}">${this._icon("chevRight", 15)}</button>
               </div>
-              ${this._buildCalendarPopoverHtml()}
+              ${this._interval === "Cycle" ? "" : this._buildCalendarPopoverHtml()}
             </div>
           </div>
         </div>
@@ -1710,6 +1867,29 @@ class MyJPSCard extends HTMLElement {
           })()
       }
         </div>
+
+        ${
+          this._interval === "Cycle" && this._cycleOffset === 0 && !this._loading && curAmt > 0 && estRate > 0
+            ? (() => {
+                const compareKwh = curKwh > 0 ? curKwh : total;
+                const estCycleAmt = compareKwh * estRate;
+                const diff = estCycleAmt - curAmt;
+                const pctDiff = (diff / curAmt) * 100;
+                const isClose = Math.abs(pctDiff) <= 5;
+                const sign = diff >= 0 ? "+" : "−";
+                const absDiff = Math.abs(diff).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                const absPct = Math.abs(pctDiff).toFixed(1);
+                return `<div class="cycle-compare">
+                  <div class="cc-items">
+                    <span>JPS Actual: <strong>${this._fmtMoney(curAmt)}</strong></span>
+                    <span>Estimate: <strong>${this._fmtMoney(estCycleAmt)}</strong></span>
+                    <span>${compareKwh.toFixed(2)} kWh</span>
+                  </div>
+                  <span class="cc-diff ${isClose ? "close" : "gap"}" title="Flat estimate vs JPS reported current-cycle charge">${sign}JMD ${absDiff} (${sign}${absPct}%)</span>
+                </div>`;
+              })()
+            : ""
+        }
 
         <div class="chart-box">${this._buildChartSvg(series, estRate)}</div>
 
@@ -1891,18 +2071,39 @@ class MyJPSCard extends HTMLElement {
     if (sel) {
       sel.addEventListener("change", (e) => {
         this._interval = e.target.value;
+        this._calOpen = false;
+        if (this._interval === "Cycle") this._cycleOffset = 0;
         this._liveSeries = null;
         this._lastFetchKey = "";
         this._fetchLiveSeries(accountNumber);
       });
     }
+    this.shadowRoot.querySelectorAll("[data-cycle-gran]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextGran = btn.dataset.cycleGran;
+        if (nextGran && nextGran !== this._cycleGranularity) {
+          this._cycleGranularity = nextGran;
+          if (this._cycleRawItems) {
+            this._liveSeries = this._normalizeSeries(this._cycleRawItems, "Cycle", this._date);
+          } else {
+            this._liveSeries = null;
+          }
+          this._render();
+        }
+      });
+    });
     const prev = this.shadowRoot.getElementById("btnPrev");
     if (prev) {
       prev.addEventListener("click", () => {
         this._slideDir = -1;
-        this._date = this._shiftDate(this._date, this._interval, -1);
-        this._calYear = Number(this._date.slice(0, 4));
-        this._calMonth = Number(this._date.slice(5, 7)) - 1;
+        if (this._interval === "Cycle") {
+          this._cycleOffset -= 1;
+          this._cycleRawItems = null;
+        } else {
+          this._date = this._shiftDate(this._date, this._interval, -1);
+          this._calYear = Number(this._date.slice(0, 4));
+          this._calMonth = Number(this._date.slice(5, 7)) - 1;
+        }
         this._calOpen = false;
         this._fetchLiveSeries(accountNumber);
       });
@@ -1911,15 +2112,20 @@ class MyJPSCard extends HTMLElement {
     if (next) {
       next.addEventListener("click", () => {
         this._slideDir = 1;
-        this._date = this._shiftDate(this._date, this._interval, 1);
-        this._calYear = Number(this._date.slice(0, 4));
-        this._calMonth = Number(this._date.slice(5, 7)) - 1;
+        if (this._interval === "Cycle") {
+          this._cycleOffset += 1;
+          this._cycleRawItems = null;
+        } else {
+          this._date = this._shiftDate(this._date, this._interval, 1);
+          this._calYear = Number(this._date.slice(0, 4));
+          this._calMonth = Number(this._date.slice(5, 7)) - 1;
+        }
         this._calOpen = false;
         this._fetchLiveSeries(accountNumber);
       });
     }
     const dateTrigger = this.shadowRoot.getElementById("dateTrigger");
-    if (dateTrigger) {
+    if (dateTrigger && this._interval !== "Cycle") {
       dateTrigger.addEventListener("click", (e) => {
         e.stopPropagation();
         this._calOpen = !this._calOpen;
